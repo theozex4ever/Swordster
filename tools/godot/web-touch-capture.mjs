@@ -5,6 +5,11 @@
 // deferred to the device matrix (#6 / #22): this stands in for them and does not replace them.
 //
 //   node tools/godot/web-touch-capture.mjs <chrome-headless-shell> <web-bundle-dir> <out-dir>
+//   CANCEL_ONLY=1 node tools/godot/web-touch-capture.mjs ...   only the cancel checks (and their screenshots)
+//
+// The cancel checks (a finger the browser takes: `touchcancel`) end the run: each prints PASS or FAIL,
+// and the script exits 1 when any fails. They run twice, with the game's cancel hook and with it
+// suppressed (the page flag set before boot), and the suppressed run must show the defect the hook fixes.
 //
 // The page is driven only through the Chrome DevTools Protocol: real touch events
 // (`Input.dispatchTouchEvent` with several points at once), device metrics, safe-area insets and
@@ -61,15 +66,23 @@ const shot = async (name) => {
   writeFileSync(join(outDir, `${name}.png`), Buffer.from(result.data, "base64"));
   console.log(`screenshot ${name}`);
 };
-const evaluate = async (expression) => (await send("Runtime.evaluate", { expression, returnByValue: true })).result?.result?.value;
+const evaluate = async (expression) => (await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true })).result?.result?.value;
 
-// ---- fingers: every point that is down is sent with each event, like a real touchscreen
+// ---- fingers: every point that is down is sent with each start and move, like a real touchscreen.
+// Chromium lifts the points a `touchEnd` NAMES (an in-page recorder showed it: `touchEnd` with finger 0
+// listed while fingers 0 and 1 are down ends finger 0), so a lift sends only the finger that lifts, at
+// its last place. A `touchCancel` cannot name points (CDP refuses any): it takes every finger at once.
 const down = new Map(); // id -> {x, y}
-const points = () => [...down.entries()].map(([id, p]) => ({ x: p.x, y: p.y, id, radiusX: 8, radiusY: 8, force: 1 }));
+const point = (id, p) => ({ x: p.x, y: p.y, id, radiusX: 8, radiusY: 8, force: 1 });
+const points = () => [...down.entries()].map(([id, p]) => point(id, p));
 const finger = {
   async start(id, x, y) { down.set(id, { x, y }); await send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: points() }); },
   async move(id, x, y) { down.set(id, { x, y }); await send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: points() }); },
-  async end(id) { down.delete(id); await send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: points() }); },
+  async end(id) {
+    const lifted = down.get(id);
+    down.delete(id);
+    await send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: lifted ? [point(id, lifted)] : [] });
+  },
   async cancel() { down.clear(); await send("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] }); },
   async tap(id, x, y) { await finger.start(id, x, y); await sleep(60); await finger.end(id); },
 };
@@ -99,15 +112,17 @@ const where = {
 
 await send("Runtime.enable");
 await send("Page.enable");
-// an observer on every page: what the game asks of the Fullscreen API (the request, and whether the browser granted it)
-await send("Page.addScriptToEvaluateOnNewDocument", { source: `window.__fs = { calls: 0, results: [] };
+// an observer on every page: what the game asks of the Fullscreen API (a request and whether the browser granted it, an exit)
+await send("Page.addScriptToEvaluateOnNewDocument", { source: `window.__fs = { calls: 0, results: [], exits: 0 };
   const original = Element.prototype.requestFullscreen;
   Element.prototype.requestFullscreen = function (...args) {
     window.__fs.calls++;
     const outcome = original.apply(this, args);
     Promise.resolve(outcome).then(() => window.__fs.results.push("granted"), (e) => window.__fs.results.push("refused: " + e));
     return outcome;
-  };` });
+  };
+  const originalExit = Document.prototype.exitFullscreen;
+  Document.prototype.exitFullscreen = function (...args) { window.__fs.exits++; return originalExit.apply(this, args); };` });
 await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
 await send("Emulation.setEmitTouchEventsForMouse", { enabled: false });
 
@@ -118,6 +133,7 @@ const boot = async (w, h, query = "") => {
   await sleep(4000);
 };
 
+if (process.env.CANCEL_ONLY !== "1") {
 // 1. portrait phone, no touch yet: the platform reports a touchscreen, so the controls are already up
 await boot(412, 915);
 console.log("touch available in the page:", await evaluate("'ontouchstart' in window && navigator.maxTouchPoints"));
@@ -214,9 +230,84 @@ await boot(412, 915, "?safe=40,0,30,0");
 await shot("17-portrait-safe-area");
 await boot(768, 1024);
 await shot("18-tablet-portrait");
+await send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 0, left: 0, right: 0, bottom: 0 } });
+}
+
+// ---- cancel checks: a finger the browser takes (`touchcancel`) must never act like a lift
+// The HUD's Converge cooldown bar (godot/scripts/hud.gd: x 150-300, y 146-150 logical px, light blue on a dark track) is full
+// while Converge is ready and nearly empty just after one: the share of its middle row that is lit, read from a screenshot clip.
+const convergeBar = async () => {
+  const clip = { x: 152 * view.s, y: 146 * view.s, width: 146 * view.s, height: 4 * view.s, scale: 1 };
+  const { result } = await send("Page.captureScreenshot", { format: "png", clip });
+  return evaluate(`(async () => {
+    const image = new Image(); image.src = "data:image/png;base64,${result.data}"; await image.decode();
+    const canvas = document.createElement("canvas"); canvas.width = image.width; canvas.height = image.height;
+    const g = canvas.getContext("2d"); g.drawImage(image, 0, 0);
+    const row = g.getImageData(0, Math.floor(image.height / 2), image.width, 1).data;
+    let lit = 0;
+    for (let i = 0; i < image.width; i++) if (row[4 * i] > 150 && row[4 * i + 1] > 180 && row[4 * i + 2] > 200) lit++;
+    return lit / image.width;
+  })()`);
+};
+const FULL_BAR = 0.9, SPENT_BAR = 0.6;
+const results = [];
+const verdict = (name, pass, detail) => { results.push(pass); console.log(`${pass ? "PASS" : "FAIL"} ${name}: ${detail}`); };
+const quickCancelInStickZone = async (shotName) => {
+  const stickAt = css(260, 420);
+  const before = await convergeBar();
+  await finger.start(0, stickAt.x, stickAt.y);
+  await sleep(60);
+  await finger.cancel();
+  await sleep(250);
+  const after = await convergeBar();
+  await shot(shotName);
+  return { before, after };
+};
+const cancelOnFull = async (shotName) => {
+  const fullAt = where.full();
+  await finger.start(0, fullAt.x, fullAt.y);
+  await sleep(100);
+  await finger.cancel();
+  await sleep(600);
+  const fs = JSON.parse(await evaluate("JSON.stringify(window.__fs)"));
+  await shot(shotName);
+  return fs;
+};
+
+// with the game's hook (the shipped page)
+await boot(915, 412);
+const cancelled = await quickCancelInStickZone("19-cancel-in-stick-zone-no-converge");
+verdict("a quick cancel in the stick zone commands no Converge", cancelled.before >= FULL_BAR && cancelled.after >= FULL_BAR,
+  `Converge bar lit ${cancelled.before.toFixed(2)} before, ${cancelled.after.toFixed(2)} after the cancel (full >= ${FULL_BAR})`);
+const tapAtStick = css(260, 420);
+await finger.tap(0, tapAtStick.x, tapAtStick.y);
+await sleep(250);
+const tapped = await convergeBar();
+await shot("20-tap-in-stick-zone-converges");
+verdict("control: a real quick tap at the same place does command one (the bar reads it)", tapped <= SPENT_BAR,
+  `Converge bar lit ${tapped.toFixed(2)} after the tap (spent <= ${SPENT_BAR})`);
+await boot(915, 412); // a fresh page: no fullscreen yet, no earlier activation
+const fullCancelled = await cancelOnFull("21-cancel-on-full-asks-nothing");
+verdict("a cancel on Full (fresh page) makes no requestFullscreen and no exitFullscreen", fullCancelled.calls === 0 && fullCancelled.exits === 0,
+  `requests ${fullCancelled.calls}, exits ${fullCancelled.exits}`);
+
+// control run: the hook suppressed (its install flag already set before the game boots), the defect must show
+const { identifier: suppress } = (await send("Page.addScriptToEvaluateOnNewDocument", { source: "window.__swordsterCancelHookInstalled = true;" })).result;
+await boot(915, 412);
+const unhooked = await quickCancelInStickZone("22-hook-suppressed-cancel-converges");
+verdict("control run, hook suppressed: the same cancel is the engine's plain lift, a tap, so a Converge", unhooked.before >= FULL_BAR && unhooked.after <= SPENT_BAR,
+  `Converge bar lit ${unhooked.before.toFixed(2)} before, ${unhooked.after.toFixed(2)} after`);
+await boot(915, 412);
+const unhookedFull = await cancelOnFull("23-hook-suppressed-cancel-on-full-asks");
+verdict("control run, hook suppressed: a cancel on Full asks for fullscreen", unhookedFull.calls >= 1,
+  `requests ${unhookedFull.calls}, exits ${unhookedFull.exits}, results ${JSON.stringify(unhookedFull.results)}`);
+await send("Page.removeScriptToEvaluateOnNewDocument", { identifier: suppress });
 
 writeFileSync(join(outDir, "console.log"), consoleLines.join("\n"));
-console.log(consoleLines.filter((l) => /error|exception/i.test(l)).slice(0, 10).join("\n") || "no console errors");
+const errors = consoleLines.filter((l) => /error|exception/i.test(l));
+console.log(errors.slice(0, 10).join("\n") || "no console errors");
+const failed = results.filter((pass) => !pass).length;
+console.log(`cancel checks: ${results.length - failed} of ${results.length} pass`);
 proc.kill();
 server.close();
-process.exit(0);
+process.exit(failed || errors.length ? 1 : 0);

@@ -38,7 +38,7 @@ func run_all() -> void:
 	await _check_simultaneous()
 	await _check_ui_consumes_touches()
 	await _check_emulated_mouse_path()
-	# WIP (round 2, paused): `_check_browser_cancel` goes here, the bridge-fed cancel through `TouchPlatform.feed_cancelled_touch`
+	await _check_browser_cancel()
 	await _check_release_and_suspension()
 	await _check_stuck_buttons()
 	await _check_paused_and_dead()
@@ -787,6 +787,80 @@ func _deliver(index: int, at: Vector2, pressed: bool) -> void:
 	Input.flush_buffered_events()
 
 
+# ------------------------------------ a finger the browser took (Web)
+## The pinned Web engine hears `touchcancel` with its `touchend` handler: the game gets a plain lift. `TouchPlatform.CANCEL_HOOK`
+## hears the browser first and calls `feed_cancelled_touch(identifier, x, y)`; the engine's own plain lift of that finger follows.
+## This drives that very order through `Input`, as the page does (a browser runs the JavaScript side: `web-touch-capture.mjs`).
+func _check_browser_cancel() -> void:
+	print("touch: a finger the browser took (the page's feed, then the engine's plain lift) is a cancel, never a tap")
+	var window_size: Vector2i = _tree.root.size
+	_tree.root.size = Vector2i(1280, 720)
+	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	main.scenario = _scenario([Vector2(250.0, 20.0)])
+	_tree.root.add_child(main)
+	main.set_physics_process(false)
+	await _tree.process_frame
+	await _tree.process_frame
+	main.set_touch_mode(true)
+	_clock[0] = 0.0
+	main.input.touch.clock = func() -> float: return _clock[0]
+	await _tree.process_frame
+	var stick_at: Vector2 = Vector2(300.0, 400.0)
+	var index: int = 3
+
+	_ready_to_converge(main)
+	var before: int = _converges(main)
+	_deliver(index, stick_at, true)
+	var steered: bool = main.input.joystick.pointer == index
+	_deliver(index, stick_at, false)
+	_ok("control: without the page's feed, the engine's plain lift of a quick, still finger in the stick zone is a tap (one Converge)", steered and _converges(main) == before + 1)
+
+	_ready_to_converge(main)
+	before = _converges(main)
+	_deliver(index, stick_at, true)
+	steered = main.input.joystick.pointer == index
+	TouchPlatform.feed_cancelled_touch([index, stick_at.x, stick_at.y])
+	Input.flush_buffered_events()
+	var released: bool = not main.input.joystick.is_active() and main.input.touch.count() == 0
+	_deliver(index, stick_at, false)
+	_ok("fed by the page (finger %d), the same quick finger is a cancel: the stick lets go at the feed, and the engine's plain lift after it commands no Converge" % index,
+		steered and released and _converges(main) == before and main.input.touch.count() == 0, "steered %s released %s converges %d -> %d" % [steered, released, before, _converges(main)])
+
+	var malformed: Array = [[index, stick_at.x], [str(index), stick_at.x, stick_at.y], [index + 0.5, stick_at.x, stick_at.y], [index, stick_at.x, stick_at.y, 0]]
+	var wrongly_taken: Array[String] = []
+	for arguments: Variant in malformed:
+		_ready_to_converge(main)
+		before = _converges(main)
+		_deliver(index, stick_at, true)
+		TouchPlatform.feed_cancelled_touch(arguments as Array)
+		Input.flush_buffered_events()
+		var kept: bool = main.input.joystick.pointer == index and main.input.touch.count() == 1
+		_deliver(index, stick_at, false)
+		if not kept or _converges(main) != before + 1:
+			wrongly_taken.append(var_to_str(arguments))
+	_ok("a feed that is not (identifier, x, y) is ignored: the finger keeps the stick and the engine's lift stands as a tap (wrongly taken: %s)" % [wrongly_taken], wrongly_taken.is_empty())
+
+	var asked: Array[int] = [0]
+	main._touch.fullscreen_pressed.disconnect(TouchPlatform.toggle_fullscreen)
+	main._touch.fullscreen_pressed.connect(func() -> void: asked[0] += 1)
+	var full_at: Vector2 = main._touch.button_rect(TouchLayout.FULLSCREEN).get_center()
+	_deliver(4, full_at, true)
+	_deliver(4, full_at, false)
+	var control_asked: int = asked[0]
+	_deliver(4, full_at, true)
+	TouchPlatform.feed_cancelled_touch([4, full_at.x, full_at.y])
+	Input.flush_buffered_events()
+	_deliver(4, full_at, false)
+	_ok("Full: a lift asks the platform once (control), a finger the page reports taken asks nothing, even with the engine's plain lift after it (%d, then %d)" % [control_asked, asked[0] - control_asked],
+		control_asked == 1 and asked[0] == 1)
+	_deliver(4, full_at, true)
+	_deliver(4, full_at, false)
+	_ok("and the next tap on Full asks again", asked[0] == 2)
+	main.queue_free()
+	await _tree.process_frame
+	_tree.root.size = window_size
+
+
 # ------------------------------------- cancel, release, focus loss, resume
 func _check_release_and_suspension() -> void:
 	print("touch: cancel, release and focus loss clear held input; resuming is explicit")
@@ -1035,6 +1109,73 @@ func _check_stuck_buttons() -> void:
 	_send(window, _touch(5, resume_restart, false))
 	_send(window, _touch(6, restart_at, false))
 	_ok("hold Resume, restart with another finger, pause, press Resume again without the first lift: it works (%s)" % [restarted], restarted.is_empty())
+
+	# the second review's sequence: a cancel ends its own finger only, and the button another finger holds lets go on its own
+	for both: bool in [false, true]:
+		var problems: Array[String] = []
+		run.apply(GameCommand.pause())
+		main._present()
+		var stick_at: Vector2 = Vector2(300.0, 400.0)
+		var resume_at: Vector2 = main._touch.button_rect(TouchLayout.RESUME).get_center()
+		_send(window, _touch(0, stick_at, true))
+		if main.input.joystick.pointer != 0:
+			problems.append("finger 0 did not take the stick")
+		_send(window, _touch(5, resume_at, true))
+		if run.paused:
+			problems.append("Resume (finger 5) did not resume")
+		main._present()
+		_send(window, _touch(0, stick_at, false, true))
+		if main.input.joystick.is_active() or main.input.touch.owner_of(5) != TouchPointers.Owner.UI:
+			problems.append("cancelling finger 0 left the stick %s and finger 5 %d" % [main.input.joystick.is_active(), main.input.touch.owner_of(5)])
+		main._present()
+		_send(window, _touch(5, resume_at, false, both))
+		main._present()
+		run.apply(GameCommand.pause())
+		main._present()
+		resume_at = main._touch.button_rect(TouchLayout.RESUME).get_center()
+		_send(window, _touch(6, resume_at, true))
+		if run.paused:
+			problems.append("Resume swallowed finger 6's press")
+		_send(window, _touch(6, resume_at, false))
+		main._present()
+		_ok(("pause, finger 0 on the stick, finger 5 holds Resume (resumed), cancel 0, cancel 5, pause, finger 6 on Resume: it resumes (%s)" if both else "pause, finger 0 on the stick, finger 5 holds Resume (resumed), cancel 0, lift 5, pause, finger 6 on Resume: it resumes (%s)") % [problems], problems.is_empty())
+
+	# two buttons held at once: one finger's lift lets go of its own button only
+	var two: Array[String] = []
+	run.apply(GameCommand.pause())
+	main._present()
+	var resume_two: Vector2 = main._touch.button_rect(TouchLayout.RESUME).get_center()
+	_send(window, _touch(5, resume_two, true))
+	main._present()
+	var ranges_at: Vector2 = main._touch.button_rect(TouchLayout.RANGES).get_center()
+	_send(window, _touch(6, ranges_at, true))
+	_send(window, _touch(6, ranges_at, false))
+	main._present()
+	if not main._touch.button_visible(TouchLayout.RESUME):
+		two.append("Resume hid while finger 5 still held it")
+	_send(window, _touch(5, resume_two, false))
+	run.apply(GameCommand.pause())
+	main._present()
+	_send(window, _touch(7, main._touch.button_rect(TouchLayout.RESUME).get_center(), true))
+	if run.paused:
+		two.append("Resume swallowed finger 7's press")
+	_send(window, _touch(7, main._touch.button_rect(TouchLayout.RESUME).get_center(), false))
+	_ok("finger 5 holds Resume, finger 6 taps Ranges: Resume stays up until finger 5 lifts, and the next press on it works (%s)" % [two], two.is_empty())
+
+	# a finger on Full when the page is suspended asks for nothing, not even when its lift arrives late
+	var asked: Array[int] = [0]
+	main._touch.fullscreen_pressed.disconnect(TouchPlatform.toggle_fullscreen)
+	main._touch.fullscreen_pressed.connect(func() -> void: asked[0] += 1)
+	run.apply(GameCommand.resume())
+	main._present()
+	var full_at: Vector2 = main._touch.button_rect(TouchLayout.FULLSCREEN).get_center()
+	_send(window, _touch(5, full_at, true))
+	main.release_input_and_pause()
+	_send(window, _touch(5, full_at, false))
+	var suspended_asked: int = asked[0]
+	_send(window, _touch(6, full_at, true))
+	_send(window, _touch(6, full_at, false))
+	_ok("a finger on Full when the page is suspended asks for nothing (%d), and the next tap on Full asks once (%d)" % [suspended_asked, asked[0] - suspended_asked], suspended_asked == 0 and asked[0] == 1)
 	main.queue_free()
 	window.queue_free()
 	await _tree.process_frame

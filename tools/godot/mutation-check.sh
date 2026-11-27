@@ -2618,16 +2618,34 @@ mutate touch-safe-probe-count                        scripts/input/touch_platfor
 mutate touch-suspend-keeps-buttons                   scripts/main.gd "func release_input_and_pause() -> void:
 	_release_touch_state()" "func release_input_and_pause() -> void:
 	input.release_all()"
-mutate touch-cancel-keeps-buttons                    scripts/main.gd "		if input.touch.owner_of(taken) == TouchPointers.Owner.UI:
-			_lift_on_buttons([taken])" "		if input.touch.owner_of(taken) == TouchPointers.Owner.UI:
-			pass"
-mutate touch-restart-keeps-buttons                   scripts/main.gd "		_lift_then_release_buttons.call_deferred(held)" "		pass"
-mutate touch-lift-not-quiet                          scripts/main.gd "	_touch.quiet = true
-" "	_touch.quiet = false
+mutate touch-cancel-releases-every-button           scripts/main.gd "	if event is InputEventScreenTouch and not touch_mode:
+		set_touch_mode(true)
+" "	if event is InputEventScreenTouch and not touch_mode:
+		set_touch_mode(true)
+	if event is InputEventScreenTouch and event.canceled:
+		_touch.release_all()
 "
-mutate touch-lift-wrong-finger                       scripts/main.gd "		lift.index = index
-" "		lift.index = 0
+mutate touch-restart-keeps-buttons                   scripts/main.gd "		_cancel_then_release_buttons.call_deferred(held)" "		pass"
+mutate touch-synthetic-cancel-is-a-lift              scripts/main.gd "		taken.canceled = true
+" "		taken.canceled = false
 "
+mutate touch-synthetic-cancel-wrong-finger           scripts/main.gd "		taken.index = index
+" "		taken.index = 0
+"
+mutate touch-button-up-forgets-every-held            scripts/touch/touch_controls.gd "		_held.erase(id)
+" "		_held.clear()
+"
+mutate touch-web-cancel-is-a-lift                    scripts/input/touch_platform.gd "	event.canceled = true
+" "	event.canceled = false
+"
+mutate touch-web-cancel-not-fed                      scripts/input/touch_platform.gd "		Input.parse_input_event(event)" "		pass"
+mutate touch-web-cancel-wrong-finger                 scripts/input/touch_platform.gd "	event.index = int(numbers[0])" "	event.index = 0"
+mutate touch-safe-probe-failure-drops-override       scripts/input/touch_platform.gd "	var page_width: float = probe[4] if probe.size() == 5 else 0.0
+" "	var page_width: float = probe[4] if probe.size() == 5 else 0.0
+	if probe.size() != 5:
+		return Vector4.ZERO
+"
+mutate touch-hud-key-help-in-touch-play              scripts/hud.gd " and not gives_way and not _touch_mode" " and not gives_way"
 mutate touch-ui-fingers-forgotten                    scripts/input/touch_pointers.gd "		if _contacts[index].owner == Owner.UI:" "		if false:"
 mutate touch-fullscreen-on-press                     scripts/touch/touch_controls.gd "		if not on_release:
 			on_action.call())" "		on_action.call())"
