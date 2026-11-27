@@ -34,7 +34,7 @@ land(index, p)
   else                                             -> ARENA     (Converge at the tapped world point, at once)
 lift(index)
   JOYSTICK finger that lifts within 0.3 s having moved at most 18 px -> also a tap: Converge where it landed
-  cancelled contact -> never a tap, always released
+  cancelled contact -> never a tap; ends that one finger only (see "Cancelled touches")
 release_all()  (focus loss, suspension, restart)  -> forget every finger; their later drags / lifts change nothing
 ```
 
@@ -72,7 +72,7 @@ bottom right        [Swap 1][Swap 2][Swap 3]
   out of cutouts unless `viewport-fit=cover`, which the export's shell does not ask for).
 - Touch UI sizes are at least 80 logical px a side, which is 44 css px on a phone held either way at 0.55 scale or better.
 - The controls are shown when the platform reports a touchscreen, `?touch=1` / `-- --touch` asks, or the first finger lands;
-  `?touch=0` hides them. They hide the HUD's keyboard hint line. A desktop start shows none of this (a check pins it).
+  `?touch=0` hides them. They hide the HUD's keyboard hint line and its keyboard help overlay (at once, and for as long as they are up). A desktop start shows none of this (a check pins it).
 - Launch options sit beside `?encounter=` and `?visuals=` (each read on its own from the same address; a check pins `--visuals=` still parses
   beside `--touch` and `--safe=`).
 
@@ -82,12 +82,41 @@ bottom right        [Swap 1][Swap 2][Swap 3]
 left (`pagehide`) or blurred (`window.__swordsterSuspend`, installed once). Both call `release_input_and_pause`, which clears every
 finger, key and the stick, and pauses (idempotently). Nothing resumes by itself: the pause overlay and a large Resume button wait.
 
-**Buttons the engine believes are pressed.** A finger on a button when the page is suspended, the touch cancelled or the run restarted never
-reports its lift, and the engine's `Button` then believes itself pressed and swallows its next press (the run stayed paused with Resume doing
-nothing). The engine's buttons ignore a *cancelled* touch, so `Main` gives each such finger a plain lift (`_lift_on_buttons`, landing off the
-screen, with `TouchControls.quiet` set so the release-triggered Full button cannot act on it) before it forgets the finger, on suspend, on a
-cancelled touch and on restart (deferred for restart: the finger is inside the engine's own press handling then). Held Resume / Restart
-stay visible until that lift, because hiding a pressed button drops the hold only after the lift is delivered.
+**Buttons the engine believes are pressed.** A finger on a button when the page is suspended or the run restarted never reports its lift.
+Measured on the pinned engine: a press then a *cancelled* touch on a `Button` gives `button_down`, then `button_up`, and no `pressed`, so the
+button does let go of a cancelled touch. (Round 1 said the buttons ignore a cancelled touch. That was wrong.) The real cause of a stuck
+button is that **a button hidden while the engine holds it pressed gives no `button_down` on its next press**: the run stayed paused with
+Resume doing nothing. So on suspend and on restart `Main` gives each finger on a button the cancelled touch it is (`_cancel_on_buttons`;
+deferred for restart, because the finger is inside the engine's own press handling then) before the touch layer forgets the held buttons.
+A cancel never emits `pressed`, so the Full button (which acts on a lift) cannot act on it. Held Resume / Restart stay visible until their
+own finger's `button_up`.
+
+## Cancelled touches
+
+A cancelled touch (`InputEventScreenTouch.canceled`) is a finger the OS or the browser took: a system gesture, the notification shade, a palm.
+
+- **It ends that one finger.** `TouchPointers` ends the contact without a tap, and the engine's GUI gives the cancel to the button the finger
+  was on, which lets go without acting. `Main` does nothing else on a cancel: every other finger, and the button it holds, stays as it is.
+  (Round 1 released every finger and every held button on any cancel. A finger still on Resume then hid it while held, and Resume
+  swallowed its next press.)
+- **On the Web the engine does not report one.** The pinned Web engine handles `touchcancel` with its `touchend` handler, so the game
+  would get a plain lift, and a quick lift is a tap: a cancel in the stick zone would command Converge, and a cancel on Full would ask for
+  fullscreen. `TouchPlatform.CANCEL_HOOK` is a capture-phase `touchcancel` listener on `window`, which runs before the engine's own listener
+  on the canvas. For each finger taken from the canvas it calls `window.__swordsterTouchCancel(identifier, x, y)`, and
+  `TouchPlatform.feed_cancelled_touch` hands `Input` a real cancelled touch for that index. The engine numbers its touch index by the
+  browser's `Touch.identifier` (a 32-bit integer, so the hook passes `identifier|0`). The engine's plain lift that follows finds no contact
+  and no pressed button. Anything that is not three numbers with a whole first one is ignored, and so is a call when the callback is missing
+  or throws: then the engine's lift stands, as before the hook. Native platforms report the cancel themselves and install no hook.
+
+What the checks prove, and what they do not:
+
+| Guarantee | Proven by |
+|---|---|
+| A cancelled touch never taps, and it releases the stick at once | GDScript: pointer table, release group |
+| A cancel on the stick finger leaves the finger holding Resume in place; that button lets go on its own lift or cancel, and Resume works the next time (the second review's sequence, both variants) | GDScript: fingers that never lift |
+| On the Web, the page's feed followed by the engine's plain lift is a cancel (no Converge, no fullscreen request), for a non-zero index; a malformed feed is ignored | GDScript, through `Input` in the root window (`_check_browser_cancel`), with the plain lift alone as the control |
+| In a real browser, a quick `touchcancel` in the stick zone commands no Converge, and a `touchcancel` on Full on a fresh page makes no `requestFullscreen` and no `exitFullscreen` | headless Chromium (`web-touch-capture.mjs`), with a control tap and a control run with the hook suppressed, which shows both defects |
+| **Not proven:** a cancel of one finger while others stay down in a browser (CDP's `touchCancel` takes every finger at once); Full after an earlier activation or while fullscreen; a real Android system gesture | #22, physical device |
 
 ## Checks
 
@@ -107,15 +136,26 @@ counters and fail when they run out.
 | Simultaneous | stick + Dash + ultimate with all three down; lifting the action fingers leaves the stick steering; a fourth finger on the arena; two buttons held at once |
 | UI consumes | the centre and both corners of all 12 buttons never Converge, steer or leave a contact; the Converge button aims at the enemy exactly once; hidden buttons block nothing; every visible `Button` is inside a blocked rectangle; the card avoids the touch buttons |
 | Engine emulation | through `Input.parse_input_event`: one Converge per arena tap, one dash per Dash tap, the Converge button once, a second finger reaching a button while the first steers |
+| Browser cancel (Web) | through `Input` in the root window, as the page does: the plain lift alone of a quick finger in the stick zone is a Converge (control); with `feed_cancelled_touch` (index 3) first, the stick lets go at the feed and the plain lift after it commands nothing; four malformed feeds are ignored (the lift stands as a tap); Full asks once on a lift (control), nothing on a fed cancel, again on the next tap |
 | Release, suspension | cancel releases the stick and the player coasts to a stop; focus-out, window focus-out and app pause each pause, release stick, key and two fingers, ignore the old fingers, stay paused however long, need Resume (a landing on Resume that appeared after the stick's rectangles were set is the button's), then a *new* finger steers |
 | Paused, dead | paused: taps, Converge, 3 ultimates, a swap, Ranges, Dash do nothing and spend no cooldown; dead: same; no Restart until the delay, then a big Restart that restarts and clears the stick |
-| Bridge values | `bridge_truthy` / `bridge_text` over every shape the browser bridge can return (bool, int 1 / 0 / 2, float, text true / 1 / yes in any case, empty text, null, list, dictionary, vector); the probe's answer parses; a 915 px page shown 1599 px wide gives the same insets from the browser and from `?safe=` (83.88 / 41.94 / 83.88 / 34.95) |
-| Fingers that never lift | hold Resume, suspend, press Resume again with the same and another finger: it resumes; the same for the HUD's Pause; for a cancelled touch; for a restart with another finger. Full asks nothing while the finger is down, once on the lift, nothing for a cancelled touch |
+| Bridge values | `bridge_truthy` / `bridge_text` over every shape the browser bridge can return (bool, int 1 / 0 / 2, float, text true / 1 / yes in any case, empty text, null, list, dictionary, vector); the probe's answer parses; a 915 px page shown 1599 px wide gives the same insets from the browser and from `?safe=` (83.88 / 41.94 / 83.88 / 34.95); a failed probe still takes `?safe=`; the page's (identifier, x, y) is a cancelled touch of that index, and 11 other shapes are no finger |
+| Fingers that never lift | hold Resume, suspend, press Resume again with the same and another finger: it resumes; the same for the HUD's Pause; for a cancelled touch; for a restart with another finger. The second review's sequence: pause, finger 0 on the stick, finger 5 holds Resume, cancel 0, lift 5 (or cancel 5), pause, finger 6 on Resume resumes. Finger 5 holds Resume while finger 6 taps Ranges: Resume stays up and works next time. A finger on Full when the page is suspended asks nothing, even with a late lift. Full asks nothing while the finger is down, once on the lift, nothing for a cancelled touch |
 | Scene layout | 10 window shapes x 3 safe areas in the running scene: touch buttons in the safe area and clear of the HUD's buttons; the zone follows |
 
-Mutations: the `touch` section of `tools/godot/mutation-check.sh` (74 mutations: tap and travel thresholds, ownership, UI consumption,
+Mutations: the `touch` section of `tools/godot/mutation-check.sh` (80 mutations: tap and travel thresholds, ownership, UI consumption,
 world mapping, stale and cancelled contacts, `release_all`, layout constants and insets, orientation, every button's command, slot and
-aim, dimming, held Resume / Restart, first-touch activation, blocked rectangles, launch-option parsing, the bridge readings, the safe-area conversion, the lift given to buttons on suspend, cancel and restart). Mutations that could not change behaviour (the joystick already ignores a foreign finger's drag; `_held.clear()` is also done by the lift's `button_up`) were removed instead of excused.
+aim, dimming, held Resume / Restart, first-touch activation, blocked rectangles, launch-option parsing, the bridge readings, the safe-area
+conversion and a failed probe, the help overlay, the cancel given to buttons on suspend and restart (made a lift, wrong finger, skipped), a
+cancel releasing every button, `button_up` forgetting every held button, and the Web feed: made a lift, not fed, wrong finger).
+Mutations that cannot change behaviour were tried and removed instead of excused:
+- the joystick already ignores a foreign finger's drag;
+- `_held.clear()` in `TouchControls.release_all`: `Main` cancels every finger on a button first, and each cancel's `button_up` already
+  forgets its button;
+- dropping the immediate help-overlay hide in `Hud.set_touch_mode`: the first finger's own command redraws the HUD, which hides it anyway.
+
+The JavaScript side of the hook runs only in a browser, so the Chromium cancel checks attack it instead: their control run suppresses it
+and must show the defect.
 
 ## Found while building
 
@@ -132,6 +172,10 @@ aim, dimming, held Resume / Restart, first-touch activation, blocked rectangles,
 - A finger that never lifts left the engine's button pressed: see "Buttons the engine believes are pressed" above (review round 1).
   The reproduction (hold Resume, suspend, press Resume again) is now a check, in the scene and in the browser.
 - `?safe=` was read as logical pixels while documented as CSS pixels (scale 1); it now takes the browser insets' conversion (review round 1).
+  A failed probe dropped `?safe=` too; it no longer does (review round 2).
+- On the Web a cancelled touch arrived as a plain lift, and one cancel released every finger's button (review round 2): see "Cancelled touches".
+- The capture script lifted the wrong fingers: Chromium ends the points a CDP `touchEnd` names, and the script named the fingers still
+  down (found with an in-page touch recorder, review round 2). A lift now names only the finger that lifts.
 - The pre-existing `Hud.button_rects()` blocked the hidden Shove button's place (it would have swallowed arena taps there).
 
 ## Evidence
@@ -181,9 +225,17 @@ doing nothing, and "Pause then Resume" can use the large Resume button):
 | B5 | Empty arena (right after a wave clears): Converge button and each ultimate | fire ahead of the player, not at the button |
 | B6 | Rotate portrait <-> landscape idle, mid-drag, while paused | layout refits, taps still land on target, nothing stuck, still paused |
 | B7 | Home / app switch / lock screen / tab switch mid-drag, return | paused, no stuck movement or ring, only Resume continues |
-| B8 | Edge gesture or notification shade mid-drag (cancelled touch), also with a finger on a button (Resume, Dash, Pause) | stick released, fresh touch works, the button works on its next press |
+| B8 | Edge gesture or notification shade (a cancelled touch): mid-drag; on a quick touch in the stick zone; on Full; with one finger on the stick and another on Resume (taken: the stick finger only, then both) | stick released and no Converge; no fullscreen request; the other finger's button still acts on its lift and works on its next press; fresh touches work |
 | B9 | Fullscreen via **Full** (and the itch.io button) | the button is shown on Android Chrome; one tap enters fullscreen (the request acts on the lift); controls still reachable and aimed correctly after; record if a stuck-pressed look or a refused request appears |
 | B10 | A device with a display cutout, fullscreen, landscape both directions | no button under the cutout; record whether `env()` insets are non-zero |
 | B11 | Dead, then restart by the large Restart button; paused, resume by the large Resume | works the first time, every time |
 | B12 | Tap target size and thumb reach on the named reference phone | buttons comfortable; list any that are not |
 | B13 | 5+ fingers on the screen, palm rejection | no stuck input; record what the device did |
+
+### Moved to #22 (review round 2)
+
+- **Nit 7, portrait overlaps:** the touch layout in a portrait view, checked on a physical phone.
+- **More fullscreen cancel cases:** a cancel on Full after an earlier tap (on Ranges, say) has given the page a user activation, and a
+  cancel on Full while already fullscreen. The browser checks cover a fresh page only.
+- **A full refresh of the Web evidence:** screenshots web-01 to web-18 are from the round-1 build. Only the cancel cases (web-19 to
+  web-23) were captured again.
