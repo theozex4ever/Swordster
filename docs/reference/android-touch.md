@@ -183,7 +183,8 @@ and must show the defect.
 Web export in headless Chromium (`tools/godot/web-touch-capture.mjs`, browser events only): `Emulation.setDeviceMetricsOverride` (mobile,
 device scale factor 2), `Emulation.setTouchEmulationEnabled`, real `Input.dispatchTouchEvent` with several points at once, a dispatched
 `visibilitychange`, a `touchCancel`, `Emulation.setSafeAreaInsetsOverride` (the page's `env()` read back as `24px,48px,20px,48px`) and an
-observer on `Element.prototype.requestFullscreen`; build `20261116-143141-c774c39f5` (the head this document ships with). No console errors.
+observer on `Element.prototype.requestFullscreen`. Screenshots web-01 to web-18 are from the **round-1 build** `20261116-143141-c774c39f5`; only the
+cancel cases below were captured again on the round-2 build. No console errors.
 **Fullscreen:** `document.fullscreenEnabled` is `true` in this Chromium (an earlier version of this document said it was not: wrong; the
 Full button was hidden by the bridge reading described above). The Full button is shown; the observer counts **0** requests while the finger
 is down and **1** after the lift, the result is `["granted"]` and `document.fullscreenElement` is the canvas.
@@ -204,7 +205,13 @@ is down and **1** after the lift, the result is `["granted"]` and `document.full
 | After the tap on it (one granted `requestFullscreen`; headless keeps the viewport size) | [web-14](android-touch/web-14-landscape-after-full-tap.png) |
 | Safe area 24 / 48 / 20 / 48 from the browser (CDP `env()`), and the same numbers as `?safe=24,48,20,48`: identical layouts | [web-15](android-touch/web-15-landscape-safe-area-from-browser.png), [web-16](android-touch/web-16-landscape-safe-area-from-query.png) |
 | Portrait with `?safe=40,0,30,0` | [web-17](android-touch/web-17-portrait-safe-area.png) |
-| The shipped, unmodified Windows build under Wine 11 (`--write-movie`, no input, isolated Xvfb display, own Wine prefix): desktop HUD, keyboard hint, no touch controls | [wine](android-touch/wine-shipped-desktop-unchanged.png) |
+| **Round-2 build `20261128-182029-d578984da`**, cancel checks (`CANCEL_ONLY=1`), all 5 PASS, no console errors: | |
+| A quick `touchcancel` in the stick zone: the HUD's Converge bar stays full (lit share 1.00 before and after) | [web-19](android-touch/web-19-cancel-in-stick-zone-no-converge.png) |
+| Control: a real quick tap at the same place commands Converge (bar 0.19) | [web-20](android-touch/web-20-tap-in-stick-zone-converges.png) |
+| A `touchcancel` on Full on a fresh page: 0 `requestFullscreen`, 0 `exitFullscreen` | [web-21](android-touch/web-21-cancel-on-full-asks-nothing.png) |
+| Control run, the cancel hook suppressed before boot: the same stick-zone cancel is a Converge (bar 1.00 to 0.16) | [web-22](android-touch/web-22-hook-suppressed-cancel-converges.png) |
+| Control run, hook suppressed: a cancel on Full asks for fullscreen (1 request) | [web-23](android-touch/web-23-hook-suppressed-cancel-on-full-asks.png) |
+| The shipped, unmodified Windows build under Wine 11 (round-1 build; `--write-movie`, no input, isolated Xvfb display, own Wine prefix): desktop HUD, keyboard hint, no touch controls | [wine](android-touch/wine-shipped-desktop-unchanged.png) |
 
 What this does **not** show: whether a real phone grants the fullscreen request (a headless Chromium grants it without a real gesture
 policy; Android Chrome wants a user activation, which is why Full acts on the lift); the "page hidden" event was a dispatched
