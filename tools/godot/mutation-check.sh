@@ -3,36 +3,48 @@
 # time to a scratch copy of the Godot project and requires run_checks.gd to
 # reject each one (and to accept the unmodified project first).
 #
-# A mutation only counts as caught when run_checks.gd itself rejects it: the process
-# must exit with the checks' ordinary failure status (1, from quit(1) after the
-# verdict) AND print "CHECKS FAILED" with at least one "  FAIL" line and no script
-# errors. Printing a failure verdict and then dying (signal, timeout, any other
-# status) proves nothing, so any other execution (engine crash, timeout,
-# parse/script error, no verdict at all) is INCONCLUSIVE: it is retried once, then reported and, if it
-# persists, makes the script fail instead of silently counting as detection.
+# Verdicts. A mutation is CAUGHT when the run's STANDARD OUTPUT holds at least one genuine check failure:
+# a line that starts with "  FAIL[<token>] ", where <token> is a random string made for that one run and
+# handed to run_checks.gd as `--verdict-token=<token>` (run_checks.gd's own print). Nothing else counts: not a
+# "  FAIL " line without the token (the code under test cannot make one by printing), and not anything on
+# standard error, where Godot routes push_error() and its engine errors (a mutant whose diagnostic message
+# contains a newline and "  FAIL ..." is not a failing check). Standard error is only read for crash and script
+# error detection. If the run then ended in the ordinary failure verdict (exit 1, "CHECKS FAILED", no script
+# error) the mutation is plain `caught`. If it ended any other way (a crash, script error, timeout or hang AFTER
+# the FAIL line) it is `caught-with-warning`: still a rejection by a genuine failing check, so it counts as
+# caught and never fails the run, but it is listed on its own line and in the summary as a hygiene warning (the
+# checks misbehave once they run on a broken project; fix them when convenient). A run with NO genuine FAIL
+# line that crashes, errors or times out (engine crash, timeout, parse/script error, no verdict at all) proves
+# nothing: it is INCONCLUSIVE, retried once, then reported and, if it persists, makes the script fail.
+# A project the complete run accepts is SURVIVED, and fails the run. This holds in both modes below.
+# QUICK_TIMEOUT (default 60) and FULL_TIMEOUT (default 240) are the seconds a quick or focused step and a
+# full or classic step may run before they are cut off (the runner's own regression test shortens them).
 # Needs the pinned Godot in the cache: run ./build-godot.sh --bootstrap-only first.
 #
-# Speed (issue #35). Nearly all of a full run_checks.gd run (about 45 s) is the render-rate
-# probes: sub-Godot processes at 5/20/60/240 fps in each fight group. Almost every mutation is
-# rejected by a behavioural check long before them, so each mutation is judged in up to three steps:
+# Speed (issues #35 and #41). A full run_checks.gd run is dominated by the one render-rate group
+# (render_rate_checks.gd: child Godot processes that play the combined fight at 5/20/60/240 fps) and
+# by the groups a mutation has nothing to do with. Almost every mutation is rejected by a behavioural
+# check long before the render-rate group, so each mutation is judged in up to three steps (the FAST mode,
+# the default, and what the pull-request gate runs):
 #   1. focused: the same quick run restricted to the check group of the mutation's section
 #      (`--focus=warden_maelstrom`, see godot/tests/check_focus.gd), so the most relevant
 #      checks run first and most mutations end in a second or two.
 #   2. quick: `run_checks.gd -- --fail-fast --skip-probes` stops at the first failing check
-#      and never launches a probe (a few seconds). A clean failure verdict in step 1 or 2 is
-#      CAUGHT; it is the same verdict the full run would give, because these runs only run
-#      fewer checks and any check that fails there fails there too.
-#   3. full: only when the quick run passes everything it ran (it prints "CHECKS PARTIAL",
-#      never "CHECKS PASSED") is the project run again with the probes, still fail-fast.
-#      Only a full run that prints "CHECKS PASSED" makes a mutation SURVIVED.
-# FAST=0 restores the original behaviour (one complete, non-fail-fast run per mutation, probes
-# included) and is the STRICT definition of a caught mutation: the checks must reject the project
-# AND the complete run must then still end in the ordinary failure verdict. The CI full pass
-# (.github/workflows/mutation.yml) runs FAST=0 and is the authoritative verdict.
-# The one difference to know: a fast run stops at the first clean failing check, so a mutation
-# that fails a check cleanly and would only CRASH (or time out) in a LATER check is CAUGHT in
-# fast mode and INCONCLUSIVE in classic mode. Fast mode treats a clean failure reported through
-# run_checks.gd's verdict path as behavioural evidence; classic mode insists on the whole run.
+#      and never launches a probe (a few seconds). A failing check in step 1 or 2 is CAUGHT; it is
+#      the verdict the full run would give, because these runs only run fewer checks and any check
+#      that fails there fails there too.
+#   3. full: the project run again with the probes, still fail-fast. Only a full run that prints
+#      "CHECKS PASSED" makes a mutation SURVIVED, and only the full step's result can make one INCONCLUSIVE.
+# Steps 1 and 2 decide only by a genuine failing check. Whatever else they end with (a clean "CHECKS
+# PARTIAL", a timeout, a crash, a script error, no verdict) is not evidence, so the next step runs; a
+# mutation that hangs or crashes a focused or quick run before any check fails is still judged by the full run.
+# Each caught line ends with the step that caught it ([focused, 2.1s], [quick, ...], [full, ...]); a
+# mutation only the render-rate group rejects shows [full, ...].
+# FAST=0 is the CLASSIC mode (the weekly pass, .github/workflows/mutation.yml): one complete,
+# non-fail-fast run per mutation, probes included. It runs on after the first failing check, so it
+# is the mode that finds a check that crashes or hangs later on a broken project (the
+# caught-with-warning lines). The one difference between the modes is exactly that: a fast run
+# stops at the first failing check and never reaches a later crash, so it says plain `caught`.
 #
 # Selection (all compose; every mutation lives in the `slice #N` section it is listed under):
 #   SECTIONS=pike,warden   only those sections, plus `core` (the ungrouped mutations at the top
@@ -48,14 +60,15 @@
 #   SECTIONS=count         prints the number of mutations in the whole list and exits (the CI
 #                          summary uses it to know what a complete pass must cover).
 # Each shard ends with a `RESULT shard=… shards=… total=… selected=… filters=… mode=… ran=…
-# caught=… survived=… inconclusive=… not_applied=…` line. `total` is the size of the whole list,
+# caught=… warned=… survived=… inconclusive=… not_applied=…` line. `total` is the size of the whole list,
 # `selected` the size of the selection before sharding and `filters` names every selection
 # variable that was set (ONLY, SECTIONS, CORE; `none` when none was), so a pass that does not
 # cover the whole list can be told apart from a complete one (tools/godot/mutation-summary.sh).
-# `caught` counts only mutations that were applied and cleanly rejected;
+# `caught` counts mutations that were applied and rejected with the ordinary failure verdict and `warned`
+# the caught-with-warning ones (rejected by a genuine failing check, then a crash or timeout);
 # a mutation whose search text no longer matches is `not_applied` (reported, never caught, and it
-# fails the run); `ran` counts every mutation started, so ran = caught + survived + inconclusive
-# + not_applied unless the script died in the middle of one.
+# fails the run); `ran` counts every mutation started, so ran = caught + warned + survived +
+# inconclusive + not_applied unless the script died in the middle of one.
 set -Eeuo pipefail
 REPO="$(cd "${BASH_SOURCE[0]%/*}/../.." && pwd)"
 # shellcheck source=tools/godot/godot.lock
@@ -142,8 +155,8 @@ for name in "${MUTATION_NAMES[@]}"; do
   if ((selected++ % SHARDS == SHARD)); then PLAN[$name]=1; fi
 done
 
-survived=0; inconclusive=0; ran=0; caught=0; not_applied=0
-report_result() { echo "RESULT shard=$SHARD shards=$SHARDS total=${#MUTATION_NAMES[@]} selected=$selected filters=$FILTERS mode=$([[ "$FAST" == 1 ]] && echo fast || echo classic) ran=$ran caught=$caught survived=$survived inconclusive=$inconclusive not_applied=$not_applied"; }
+survived=0; inconclusive=0; ran=0; caught=0; warned=0; not_applied=0
+report_result() { echo "RESULT shard=$SHARD shards=$SHARDS total=${#MUTATION_NAMES[@]} selected=$selected filters=$FILTERS mode=$([[ "$FAST" == 1 ]] && echo fast || echo classic) ran=$ran caught=$caught warned=$warned survived=$survived inconclusive=$inconclusive not_applied=$not_applied"; }
 if ((${#PLAN[@]} == 0)); then
   echo "shard $SHARD of $SHARDS: no mutations selected ($selected selected in all)"; report_result; exit 0
 fi
@@ -151,18 +164,39 @@ fi
 SCRATCH="$(mktemp -d)"; trap 'report_result; rm -rf "$SCRATCH"' EXIT
 export XDG_DATA_HOME="$SCRATCH/home/data" XDG_CONFIG_HOME="$SCRATCH/home/config" XDG_CACHE_HOME="$SCRATCH/home/cache"
 cp -a "$REPO/godot" "$SCRATCH/base"; rm -rf "$SCRATCH/base/.godot"
-"$GODOT_BIN" --headless --path "$SCRATCH/base" --import >/dev/null 2>&1
+# The import can abort in the engine (a core dump seen now and then on a busy machine, with nothing wrong in the project):
+# it is retried, and the run only goes on once the global class cache it writes exists.
+for import_attempt in 1 2 3; do
+  "$GODOT_BIN" --headless --path "$SCRATCH/base" --import >/dev/null 2>&1 || true
+  [[ -s "$SCRATCH/base/.godot/global_script_class_cache.cfg" ]] && break
+  echo "import attempt $import_attempt did not finish; retrying" >&2
+done
+[[ -s "$SCRATCH/base/.godot/global_script_class_cache.cfg" ]] || { echo "the project could not be imported in three attempts" >&2; exit 1; }
 
-# run_checks DIR MODE: classic = the complete run (every failure reported, probes included);
-# quick = fail-fast and no probes; full = fail-fast with the probes.
-run_checks() { # dir mode [focus group]
-  local extra=()
+QUICK_TIMEOUT="${QUICK_TIMEOUT:-60}" FULL_TIMEOUT="${FULL_TIMEOUT:-240}"
+[[ "$QUICK_TIMEOUT" =~ ^[1-9][0-9]*$ && "$FULL_TIMEOUT" =~ ^[1-9][0-9]*$ ]] || { echo "QUICK_TIMEOUT and FULL_TIMEOUT must be positive integers" >&2; exit 2; }
+
+# execute DIR MODE [FOCUS] [SECONDS] runs the checks once and judges the run (see `judge`). classic = the complete run
+# (every failure reported, probes included); quick = fail-fast and no probes; full = fail-fast with the probes.
+# A fresh random token is made for every run and handed to run_checks.gd, which marks its failing checks with it:
+# only standard output is searched for them (standard error goes to its own file, read for crash detection).
+# It sets LOG (standard output), STATUS and, through `judge`, VERDICT and DETAIL.
+VERDICT_TOKEN=""
+execute() { # dir mode [focus group] [timeout seconds]
+  local extra=() errfile="$SCRATCH/stderr.log" limit
+  limit="${4:-$([[ "$2" == quick ]] && echo "$QUICK_TIMEOUT" || echo "$FULL_TIMEOUT")}"
+  VERDICT_TOKEN="$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
   case "$2" in
     quick) extra=(-- --fail-fast --skip-probes) ;;
     full) extra=(-- --fail-fast) ;;
+    *) extra=(--) ;;
   esac
+  extra+=("--verdict-token=$VERDICT_TOKEN")
   [[ -z "${3:-}" ]] || extra+=("--focus=$3")
-  timeout 120 "$GODOT_BIN" --headless --path "$1" --script res://tests/run_checks.gd "${extra[@]}" 2>&1
+  # A quick run is a few seconds, so a hang in one is cut off sooner; the others run probes.
+  STATUS=0
+  LOG="$(timeout "$limit" "$GODOT_BIN" --headless --path "$1" --script res://tests/run_checks.gd "${extra[@]}" 2>"$errfile")" || STATUS=$?
+  judge "$STATUS" "$LOG" "$2" "$(<"$errfile")"
 }
 
 # The check group a section belongs to, named like its file without `_checks.gd`: "none" for
@@ -180,21 +214,43 @@ focus_group() {
   done
 }
 
-# judge STATUS LOG MODE sets VERDICT to CAUGHT, SURVIVED, PARTIAL (a clean quick run: nothing
-# failed, but the probes did not run) or INCONCLUSIVE, and DETAIL to say why.
+# judge STATUS LOG MODE [ERRORS] sets VERDICT to CAUGHT, WARNED, SURVIVED, PARTIAL (a clean quick run:
+# nothing failed, but the probes did not run) or INCONCLUSIVE, and DETAIL to say why. LOG is the run's STANDARD
+# OUTPUT and ERRORS its standard error.
+# A genuine check failure is a line of LOG that starts with "  FAIL[$VERDICT_TOKEN] ": run_checks.gd's own
+# print, carrying this run's random token. A tokenless "  FAIL " line, a FAIL inside an engine error message and
+# anything the engine wrote to standard error are not failing checks. A run with at least one genuine
+# failure is CAUGHT: the checks rejected the project. If it then ended any way other than the ordinary
+# failure verdict (a crash, script error, timeout or hang after the FAIL line) it is WARNED
+# (caught-with-warning): still a rejection, listed apart as a hygiene warning because the
+# checks themselves misbehave once they run on a broken project. A run with no genuine failure
+# that crashes, errors or times out proves nothing and is INCONCLUSIVE.
 judge() {
-  local status="$1" log="$2" mode="$3"
+  local status="$1" log="$2" mode="$3" errors="${4:-}" how="" genuine=0 script_error=0
   VERDICT=INCONCLUSIVE; DETAIL=""
+  # The token is hexadecimal (or at least alphanumeric), so it is safe inside the pattern.
+  if [[ "$VERDICT_TOKEN" =~ ^[0-9A-Za-z]+$ ]] && grep -q "^  FAIL\[$VERDICT_TOKEN\] " <<<"$log"; then genuine=1; fi
+  if grep -Eq 'SCRIPT ERROR|Parse Error|Failed to load script' <<<"$log
+$errors"; then script_error=1; fi
   if grep -q '^CHECKS PASSED' <<<"$log" && ((status == 0)); then
     VERDICT=SURVIVED
-  elif [[ "$mode" == quick ]] && grep -q '^CHECKS PARTIAL' <<<"$log" && ((status == 0)) \
-       && ! grep -Eq 'SCRIPT ERROR|Parse Error|Failed to load script' <<<"$log"; then
+  elif [[ "$mode" == quick ]] && grep -q '^CHECKS PARTIAL' <<<"$log" && ((status == 0)) && ((script_error == 0)) && ((genuine == 0)); then
     VERDICT=PARTIAL
-  elif ((status == 1)) && grep -q '^CHECKS FAILED' <<<"$log" && grep -q '^  FAIL ' <<<"$log" \
-       && ! grep -Eq 'SCRIPT ERROR|Parse Error|Failed to load script' <<<"$log"; then
-    VERDICT=CAUGHT; DETAIL="$(grep -m1 '^  FAIL ' <<<"$log" | cut -c1-90)"
+  elif ((genuine)); then
+    DETAIL="$(grep -m1 "^  FAIL\[$VERDICT_TOKEN\] " <<<"$log" | sed 's/^  FAIL\[[^]]*\] /  FAIL /' | cut -c1-90)"
+    if ((status == 1)) && grep -q '^CHECKS FAILED' <<<"$log" && ((script_error == 0)); then
+      VERDICT=CAUGHT
+    else
+      VERDICT=WARNED
+      if ((status == 124)); then how="timed out"
+      elif ((status > 128)); then how="killed by signal $((status - 128))"
+      elif ((status != 1)); then how="exit $status"
+      elif ! grep -q '^CHECKS FAILED' <<<"$log"; then how="no failure verdict"
+      else how="script error"; fi
+      DETAIL="$DETAIL; then $how"
+    fi
   else
-    DETAIL="exit $status, no behavioural verdict: $(tail -n 1 <<<"$log" | cut -c1-70)"
+    DETAIL="exit $status, no behavioural verdict: $(tail -n 1 <<<"$log$errors" | cut -c1-70)"
   fi
 }
 
@@ -203,11 +259,11 @@ judge() {
 # mutation gets past the quick run, so it is done at the first such mutation.
 baseline_full=0
 check_baseline() { # mode
-  local out status=0
-  out="$(run_checks "$SCRATCH/base" "$1")" || status=$?
-  judge "$status" "$out" "$1"
+  local out
+  # The unmodified project gets the full limit even for the quick run: it is checked once, and a short QUICK_TIMEOUT is for mutants.
+  execute "$SCRATCH/base" "$1" "" "$FULL_TIMEOUT"; out="$LOG"
   if [[ "$1" == quick && "$VERDICT" != PARTIAL ]] || [[ "$1" != quick && "$VERDICT" != SURVIVED ]]; then
-    echo "baseline: unmodified project does NOT pass its checks ($1 run)"; echo "$out" | tail -20; exit 1
+    echo "baseline: unmodified project does NOT pass its checks ($1 run)"; echo "$out" | tail -20; tail -n 20 "$SCRATCH/stderr.log"; exit 1
   fi
   echo "baseline: $(grep -m1 '^CHECKS \(PASSED\|PARTIAL\)' <<<"$out") ($1 run)"
 }
@@ -241,26 +297,26 @@ PY
     not_applied=$((not_applied + 1))
     return 0
   fi
-  local verdict="" detail="" attempt status log focus="${FOCUS_CACHE[${SECTION_OF[$name]}]-}"
+  local verdict="" detail="" attempt stage focus="${FOCUS_CACHE[${SECTION_OF[$name]}]-}"
   for attempt in 1 2; do
     if [[ "$FAST" == 1 ]]; then
-      VERDICT=PARTIAL
-      if [[ -n "$focus" ]]; then
-        status=0; log="$(run_checks "$dir" quick "$focus")" || status=$?
-        judge "$status" "$log" quick
+      # Only a genuine failing check ends the focused and the quick step; anything else (a clean partial
+      # run, a timeout, a crash, no verdict) is no evidence and falls through. Only the full step decides
+      # the rest: SURVIVED, or INCONCLUSIVE.
+      stage=focused
+      if [[ -n "$focus" ]]; then execute "$dir" quick "$focus"; fi
+      if [[ -z "$focus" || ( "$VERDICT" != CAUGHT && "$VERDICT" != WARNED ) ]]; then
+        stage=quick
+        execute "$dir" quick
       fi
-      if [[ "$VERDICT" == PARTIAL ]]; then
-        status=0; log="$(run_checks "$dir" quick)" || status=$?
-        judge "$status" "$log" quick
-      fi
-      if [[ "$VERDICT" == PARTIAL ]]; then
+      if [[ "$VERDICT" != CAUGHT && "$VERDICT" != WARNED ]]; then
+        stage=full
         ((baseline_full)) || { check_baseline full; baseline_full=1; }
-        status=0; log="$(run_checks "$dir" full)" || status=$?
-        judge "$status" "$log" full
+        execute "$dir" full
       fi
     else
-      status=0; log="$(run_checks "$dir" classic)" || status=$?
-      judge "$status" "$log" classic
+      stage=classic
+      execute "$dir" classic
     fi
     verdict="$VERDICT"; detail="$DETAIL"
     [[ "$verdict" != INCONCLUSIVE ]] && break
@@ -269,7 +325,8 @@ PY
   rm -rf "$dir"
   local took; took="$(awk -v a="$began" -v b="$EPOCHREALTIME" 'BEGIN { printf "%.1fs", b - a }')"
   case "$verdict" in
-    CAUGHT)       echo "caught    $name   ($detail)   [$took]"; caught=$((caught + 1)) ;;
+    CAUGHT)       echo "caught    $name   ($detail)   [$stage, $took]"; caught=$((caught + 1)) ;;
+    WARNED)       echo "caught-with-warning $name   ($detail)   [$stage, $took]"; warned=$((warned + 1)) ;;
     SURVIVED)     echo "SURVIVED  $name   <-- checks failed to detect this bug   [$took]"; survived=$((survived + 1)) ;;
     INCONCLUSIVE) echo "INCONCLUSIVE $name   <-- $detail   [$took]"; inconclusive=$((inconclusive + 1)) ;;
   esac
@@ -339,8 +396,10 @@ mutate touch-steals-pointer scripts/input/touch_joystick.gd  "if pointer == -1 a
 mutate touch-ignores-cancel scripts/input/touch_joystick.gd  "		if touch.index == pointer:
 			release()" "		if touch.index == pointer and not touch.canceled:
 			release()"
-mutate focus-keeps-input    scripts/main.gd "	input.release_all()
-	if run != null and not run.paused:" "	if run != null and not run.paused:"
+mutate focus-keeps-input    scripts/main.gd "func release_input_and_pause() -> void:
+	_release_touch_state()
+	if run != null" "func release_input_and_pause() -> void:
+	if run != null"
 mutate focus-keeps-running  scripts/main.gd "	if run != null and not run.paused:
 		_submit(GameCommand.pause())" "	if false:
 		_submit(GameCommand.pause())"
@@ -2612,10 +2671,284 @@ mutate warden-sweep-bent-by-the-animation           scripts/presentation/texture
 			if sword.spec.type_id == SwordDefs.WARDEN and sword.phase == SwordState.Phase.STRIKE:
 				sword.sweep_to += 0.0002
 	var attacking"
+
+# --- Render rates, the combined fight and the state digest (slice #41)
+# Presentation-side bugs the fight must show at some frame rate: each adds, per rendered frame, something the bare simulation never does.
+mutate render-enemies-chase-per-frame           scripts/main.gd "func _notification(what: int) -> void:" "func _process(delta: float) -> void:
+	for enemy: EnemyState in run.enemies:
+		enemy.position += (run.position - enemy.position).normalized() * enemy.speed * delta
+
+
+func _notification(what: int) -> void:"
+mutate render-dash-cooldown-per-frame           scripts/main.gd "func _notification(what: int) -> void:" "func _process(delta: float) -> void:
+	if run.dash_cooldown_left > 0.0:
+		run.dash_cooldown_left += delta
+
+
+func _notification(what: int) -> void:"
+# The round-2 reviewer's fault: a transient difference (an active dash's invulnerability is cut per rendered frame, and has
+# run out on its own before the next 50-tick checkpoint): only the per-tick fingerprint chain sees it.
+mutate render-dash-iframes-drained-per-frame    scripts/main.gd "func _notification(what: int) -> void:" "func _process(delta: float) -> void:
+	if run.dash_left > 0.0:
+		run.iframes -= delta
+
+
+func _notification(what: int) -> void:"
+mutate render-draws-gameplay-random-per-frame   scripts/main.gd "func _notification(what: int) -> void:" "func _process(_delta: float) -> void:
+	run.rng.randf()
+
+
+func _notification(what: int) -> void:"
+mutate render-sword-cooldown-per-frame          scripts/main.gd "func _notification(what: int) -> void:" "func _process(delta: float) -> void:
+	for sword: SwordState in run.swords:
+		sword.cooldown_left += delta
+
+
+func _notification(what: int) -> void:"
+mutate render-wave-break-per-frame              scripts/main.gd "func _notification(what: int) -> void:" "func _process(delta: float) -> void:
+	if not run.director.in_wave:
+		run.director.break_left -= delta
+
+
+func _notification(what: int) -> void:"
+mutate render-converge-cooldown-per-frame       scripts/main.gd "func _notification(what: int) -> void:" "func _process(delta: float) -> void:
+	run.converge_cooldown_left = maxf(0.0, run.converge_cooldown_left - delta)
+
+
+func _notification(what: int) -> void:"
+mutate render-condition-timer-per-frame         scripts/main.gd "func _notification(what: int) -> void:" "func _process(delta: float) -> void:
+	for enemy: EnemyState in run.enemies:
+		enemy.conditions.burn = maxf(0.0, enemy.conditions.burn - delta)
+
+
+func _notification(what: int) -> void:"
+# The probe's own bookkeeping: a child that ends badly must fail the check even if its output is fine.
+mutate render-probe-exits-badly                 tests/frame_rate_probe.gd "	print(\"PROBE \" + JSON.stringify(result))
+	quit(0)" "	print(\"PROBE \" + JSON.stringify(result))
+	quit(3)"
+mutate launch-probe-exits-badly                 tests/frame_rate_probe.gd "\"standing\": picked.initial_enemies.size()}))
+	quit(0)" "\"standing\": picked.initial_enemies.size()}))
+	quit(3)"
+# The digest itself.
+mutate digest-excludes-dash-cooldown            scripts/sim/game_run.gd "	\"show_ranges\": \"a session toggle" "	\"dash_cooldown_left\": \"left out by mistake\",
+	\"show_ranges\": \"a session toggle"
+mutate digest-excludes-director                 scripts/sim/game_run.gd "	\"show_ranges\": \"a session toggle" "	\"director\": \"left out by mistake\",
+	\"show_ranges\": \"a session toggle"
+mutate digest-skips-private-members             scripts/sim/state_digest.gd "		members[name] = _value(object.get(name))" "		if not name.begins_with(\"_\"):
+			members[name] = _value(object.get(name))"
+mutate digest-forgets-random-state              scripts/sim/state_digest.gd "\"state\": str(generator.state)}" "\"state\": \"\"}"
+mutate digest-skips-nested-objects              scripts/sim/state_digest.gd "	if object is RandomNumberGenerator:
+		var generator: RandomNumberGenerator = object
+		return {\"seed\"" "	if object is SwordState:
+		return {}
+	if object is RandomNumberGenerator:
+		var generator: RandomNumberGenerator = object
+		return {\"seed\""
+mutate digest-skips-conditions                  scripts/sim/state_digest.gd "	if object is RandomNumberGenerator:
+		var generator: RandomNumberGenerator = object
+		return {\"seed\"" "	if object is EnemyConditions:
+		return {}
+	if object is RandomNumberGenerator:
+		var generator: RandomNumberGenerator = object
+		return {\"seed\""
+# The same walk folded into the per-tick fingerprint, and the chain built from it.
+mutate fingerprint-skips-private-members        scripts/sim/state_digest.gd "		accumulator = mix(accumulator, _fold(object.get(name)))" "		if not name.begins_with(\"_\"):
+			accumulator = mix(accumulator, _fold(object.get(name)))"
+mutate fingerprint-forgets-random-state         scripts/sim/state_digest.gd "		return mix(mix(2, generator.seed), generator.state)" "		return mix(2, generator.seed)"
+mutate fingerprint-skips-conditions             scripts/sim/state_digest.gd "	if object is RandomNumberGenerator:
+		var generator: RandomNumberGenerator = object
+		return mix(" "	if object is EnemyConditions:
+		return 0
+	if object is RandomNumberGenerator:
+		var generator: RandomNumberGenerator = object
+		return mix("
+mutate fingerprint-ignores-floats               scripts/sim/state_digest.gd "		TYPE_FLOAT, TYPE_VECTOR2, TYPE_VECTOR2I, TYPE_RECT2, TYPE_COLOR:" "		TYPE_FLOAT:
+			return 0
+		TYPE_VECTOR2, TYPE_VECTOR2I, TYPE_RECT2, TYPE_COLOR:"
+mutate fight-chain-never-advances               tests/combined_fight.gd "		_chain = StateDigest.mix(_chain, run.state_fingerprint())" "		_chain = 0"
+mutate fight-chain-only-at-checkpoints          tests/combined_fight.gd "		_chain = StateDigest.mix(_chain, run.state_fingerprint())" "		if run.tick % CHECKPOINT_EVERY == 0:
+			_chain = StateDigest.mix(_chain, run.state_fingerprint())"
+mutate digest-rounds-away-small-differences     scripts/sim/state_digest.gd "	return \"%.6f\" % value" "	return \"%.0f\" % value"
+# The fight must keep exercising what it is meant to.
+mutate fight-stalkers-stand-still               tests/combined_fight.gd "		placements.append(stalker)" "		stalker.speed_scale = 0.0
+		placements.append(stalker)"
+mutate fight-waves-unarmed                      tests/combined_fight.gd "	scenario.first_wave_delay = WAVES_FIRST_DELAY
+	return scenario" "	scenario.first_wave_delay = WAVES_FIRST_DELAY
+	scenario.arm_waves = false
+	return scenario"
+mutate fight-waves-never-start                  tests/combined_fight.gd "	scenario.first_wave_delay = WAVES_FIRST_DELAY
+	return scenario" "	scenario.first_wave_delay = WAVES_FIRST_DELAY
+	scenario.waves_enabled = false
+	return scenario"
+mutate fight-no-wave-segment                    tests/combined_fight.gd "	return scenario() if segment == 0 else waves_scenario()" "	return scenario()"
+
+# --- Touch controls (slice #20)
+mutate touch-tap-window-short                        scripts/input/touch_pointers.gd "const TAP_SECONDS: float = 0.3" "const TAP_SECONDS: float = 0.1"
+mutate touch-tap-window-long                         scripts/input/touch_pointers.gd "const TAP_SECONDS: float = 0.3" "const TAP_SECONDS: float = 0.9"
+mutate touch-tap-travel-small                        scripts/input/touch_pointers.gd "const TAP_TRAVEL: float = 18.0" "const TAP_TRAVEL: float = 10.0"
+mutate touch-tap-travel-large                        scripts/input/touch_pointers.gd "const TAP_TRAVEL: float = 18.0" "const TAP_TRAVEL: float = 30.0"
+mutate touch-tap-ignores-time                        scripts/input/touch_pointers.gd " and _now() - contact.since <= TAP_SECONDS and" " and"
+mutate touch-tap-ignores-travel                      scripts/input/touch_pointers.gd " and contact.travel <= TAP_TRAVEL:" ":"
+mutate touch-cancel-taps                             scripts/input/touch_pointers.gd "if not cancelled and _now()" "if _now()"
+mutate touch-travel-not-max                          scripts/input/touch_pointers.gd "contact.travel = maxf(contact.travel, drag.position.distance_to(contact.start))" "contact.travel = drag.position.distance_to(contact.start)"
+mutate touch-ui-landing-not-consumed                 scripts/input/touch_pointers.gd "	if _is_blocked(touch.position):
+		contact.owner = Owner.UI
+	elif" "	if false:
+		contact.owner = Owner.UI
+	elif"
+mutate touch-arena-landing-silent                    scripts/input/touch_pointers.gd "		contact.owner = Owner.ARENA
+		commands.append(GameCommand.converge(_world(touch.position)))" "		contact.owner = Owner.ARENA"
+mutate touch-arena-point-not-world                   scripts/input/touch_pointers.gd "commands.append(GameCommand.converge(_world(touch.position)))" "commands.append(GameCommand.converge(touch.position))"
+mutate touch-tap-point-lost                          scripts/input/touch_pointers.gd "commands.append(GameCommand.converge(_world(contact.start)))" "commands.append(GameCommand.converge(_world(Vector2.ZERO)))"
+mutate touch-stale-contact-kept                      scripts/input/touch_pointers.gd "			if _contacts.has(touch.index):
+				_end(touch.index, true)
+" "			if _contacts.has(touch.index):
+				pass
+"
+mutate touch-lift-keeps-stick                        scripts/input/touch_pointers.gd "		if event != null:
+			joystick.handle_event(event)
+		elif" "		if event != null:
+			pass
+		elif"
+mutate touch-release-all-keeps-contacts              scripts/input/touch_pointers.gd "	_contacts.clear()
+	joystick.release()" "	joystick.release()"
+mutate touch-release-all-keeps-stick                 scripts/input/touch_pointers.gd "	_contacts.clear()
+	joystick.release()" "	_contacts.clear()"
+mutate touch-blocked-provider-ignored                scripts/input/touch_pointers.gd "	if blocked_provider.is_valid():
+		rects = blocked_provider.call()" "	if false:
+		rects = blocked_provider.call()"
+mutate touch-translator-bypasses-pointers            scripts/input/input_translator.gd "		commands.append_array(touch.handle_event(event))" "		joystick.handle_event(event)"
+mutate touch-translator-release-all-keeps-fingers    scripts/input/input_translator.gd "	_held.clear()
+	touch.release_all()" "	_held.clear()
+	joystick.release()"
+mutate touch-layout-swap-too-small                   scripts/input/touch_layout.gd "const SWAP_SIZE: Vector2 = Vector2(96.0, 80.0)" "const SWAP_SIZE: Vector2 = Vector2(96.0, 50.0)"
+mutate touch-layout-no-lift                          scripts/input/touch_layout.gd "var lift: float = 0.0 if view.x >= WIDE_VIEW else LIFT" "var lift: float = 0.0"
+mutate touch-layout-no-shove-room                    scripts/input/touch_layout.gd "const SHOVE_ROOM: float = 120.0" "const SHOVE_ROOM: float = 0.0"
+mutate touch-layout-ignores-insets                   scripts/input/touch_layout.gd "	anchor.position = Vector2(minf(anchor.position.x, right - MARGIN - anchor.size.x), minf(anchor.position.y, bottom - MARGIN - anchor.size.y))
+" ""
+mutate touch-zone-ignores-left-inset                 scripts/input/touch_layout.gd "	var left: float = insets.x
+	var right: float = view.x * JOYSTICK_WIDTH_SHARE" "	var left: float = 0.0
+	var right: float = view.x * JOYSTICK_WIDTH_SHARE"
+mutate touch-zone-ignores-bottom-inset               scripts/input/touch_layout.gd "	var bottom: float = view.y - insets.w
+	return Rect2(left" "	var bottom: float = view.y
+	return Rect2(left"
+mutate touch-zone-share                              scripts/input/touch_layout.gd "const JOYSTICK_WIDTH_SHARE: float = 0.55" "const JOYSTICK_WIDTH_SHARE: float = 0.7"
+mutate touch-square-window-is-portrait               scripts/input/touch_layout.gd "window_size.y > window_size.x else LANDSCAPE_BASE" "window_size.y >= window_size.x else LANDSCAPE_BASE"
+mutate touch-always-landscape-base                   scripts/input/touch_layout.gd "return PORTRAIT_BASE if window_size.y > window_size.x else LANDSCAPE_BASE" "return LANDSCAPE_BASE"
+mutate touch-css-insets-order                        scripts/input/touch_layout.gd "Vector4(maxf(css.w, 0.0) * scale, maxf(css.x, 0.0) * scale, maxf(css.y, 0.0) * scale, maxf(css.z, 0.0) * scale)" "Vector4(maxf(css.x, 0.0) * scale, maxf(css.y, 0.0) * scale, maxf(css.z, 0.0) * scale, maxf(css.w, 0.0) * scale)"
+mutate touch-css-insets-unscaled                     scripts/input/touch_layout.gd "var scale: float = maxf(logical_per_css, 0.0)" "var scale: float = 1.0"
+mutate touch-ultimate-row-reversed                   scripts/input/touch_layout.gd "var x: float = row_right - float(3 - slot) * BUTTON - float(2 - slot) * GAP" "var x: float = row_right - float(slot + 1) * BUTTON - float(slot) * GAP"
+mutate touch-converge-button-point                   scripts/touch/touch_controls.gd "command_requested.emit(GameCommand.converge_at_nearest())" "command_requested.emit(GameCommand.converge(Vector2.ZERO))"
+mutate touch-ultimate-button-slot                    scripts/touch/touch_controls.gd "GameCommand.ultimate_at_nearest(slot)" "GameCommand.ultimate_at_nearest(0)"
+mutate touch-ultimate-button-point                   scripts/touch/touch_controls.gd "GameCommand.ultimate_at_nearest(slot)" "GameCommand.ultimate(slot, Vector2.ZERO)"
+mutate touch-swap-button-slot                        scripts/touch/touch_controls.gd "command_requested.emit(GameCommand.swap(slot))" "command_requested.emit(GameCommand.swap(0))"
+mutate touch-ranges-button-command                   scripts/touch/touch_controls.gd "command_requested.emit(GameCommand.toggle_ranges())" "command_requested.emit(GameCommand.dash())"
+mutate touch-resume-button-pauses                    scripts/touch/touch_controls.gd "command_requested.emit(GameCommand.resume())" "command_requested.emit(GameCommand.pause())"
+mutate touch-restart-button-resumes                  scripts/touch/touch_controls.gd "command_requested.emit(GameCommand.restart())" "command_requested.emit(GameCommand.resume())"
+mutate touch-fullscreen-button-commands              scripts/touch/touch_controls.gd "func() -> void: fullscreen_pressed.emit(), true)" "func() -> void: command_requested.emit(GameCommand.dash()), true)"
+mutate touch-hidden-buttons-block                    scripts/touch/touch_controls.gd "		if button.visible:
+			rects.append(" "		if true:
+			rects.append("
+mutate touch-inactive-layer-blocks                   scripts/touch/touch_controls.gd "	if not _active:
+		return rects
+	for id" "	for id"
+mutate touch-swaps-always-lit                        scripts/touch/touch_controls.gd "swap.modulate = LIT if live and pickup_near else DIM" "swap.modulate = LIT"
+mutate touch-ultimates-always-lit                    scripts/touch/touch_controls.gd "ultimate.modulate = LIT if live and sword.ultimate_ready() else DIM" "ultimate.modulate = LIT"
+mutate touch-converge-never-dim                      scripts/touch/touch_controls.gd "converge.modulate = LIT if live and run.converge_cooldown_left <= 0.0 else DIM" "converge.modulate = LIT"
+mutate touch-ultimate-text-lost                      scripts/touch/touch_controls.gd "ultimate.text = \"%s\\n%s\" % [Hud.ULT_KEYS[slot], status]" "ultimate.text = \"%s\" % Hud.ULT_KEYS[slot]"
+mutate touch-resume-never-shown                      scripts/touch/touch_controls.gd "_want(TouchLayout.RESUME, run.paused and not over)" "_want(TouchLayout.RESUME, false)"
+mutate touch-restart-while-alive                     scripts/touch/touch_controls.gd "_want(TouchLayout.RESTART, restartable)" "_want(TouchLayout.RESTART, true)"
+mutate touch-held-button-hides                       scripts/touch/touch_controls.gd "_buttons[id].visible = wanted or _held.get(id, false)" "_buttons[id].visible = wanted"
+mutate touch-first-touch-ignored                     scripts/main.gd "	if event is InputEventScreenTouch and not touch_mode:
+		set_touch_mode(true)
+" ""
+mutate touch-buttons-not-blocking                    scripts/main.gd "	rects.append_array(_touch.blocked_rects())
+" "	pass
+"
+mutate touch-hud-buttons-not-blocking                scripts/main.gd "	var rects: Array[Rect2] = _hud.button_rects()
+	rects.append_array" "	var rects: Array[Rect2] = []
+	rects.append_array"
+mutate touch-orientation-ignored                     scripts/main.gd "	if window.content_scale_size != base:
+		window.content_scale_size = base" "	if false:
+		window.content_scale_size = base"
+mutate touch-orientation-on-desktop                  scripts/main.gd "	if not touch_mode:
+		return
+	var window: Window = get_window()" "	var window: Window = get_window()"
+mutate touch-pickup-card-ignores-touch               scripts/main.gd "	_hud.extra_avoid_rects = _touch.blocked_rects()
+
+
+func _is_user_gesture" "	pass
+
+
+func _is_user_gesture"
+mutate touch-commands-not-routed                     scripts/main.gd "	_touch.command_requested.connect(_submit)
+" "	pass
+"
+mutate touch-hud-hidden-button-blocks                scripts/hud.gd "		if button.is_visible_in_tree():
+			rects.append(button.get_global_rect().grow(8.0))" "		if true:
+			rects.append(button.get_global_rect().grow(8.0))"
+mutate touch-hud-keeps-keyboard-hint                 scripts/hud.gd "	_hint_label.visible = not on" "	_hint_label.visible = true"
+mutate touch-hud-avoid-ignores-touch                 scripts/hud.gd "	for extra: Rect2 in extra_avoid_rects:
+		rects.append(extra.grow(PICKUP_CARD_GAP))
+" "	pass
+"
+mutate touch-safe-override-count                     scripts/launch_options.gd "	if parts.size() != 4:" "	if parts.size() != 5:"
+mutate touch-safe-override-negative                  scripts/launch_options.gd "values.append(maxf(part.strip_edges().to_float(), 0.0))" "values.append(part.strip_edges().to_float())"
+
+mutate touch-bridge-number-is-no                     scripts/input/touch_platform.gd "	if value is int or value is float:
+		return float(value) != 0.0" "	if value is int or value is float:
+		return false"
+mutate touch-bridge-text-true-only                   scripts/input/touch_platform.gd "in [\"true\", \"1\", \"yes\"]" "in [\"true\"]"
+mutate touch-bridge-bool-inverted                    scripts/input/touch_platform.gd "	if value is bool:
+		return value
+	if value is int" "	if value is bool:
+		return not value
+	if value is int"
+mutate touch-bridge-text-drops-numbers               scripts/input/touch_platform.gd "		return str(value)" "		return \"\""
+mutate touch-safe-conversion-unscaled                scripts/input/touch_platform.gd "	var per_unit: float = 1.0 if page_width <= 0.0 else view_width / page_width" "	var per_unit: float = 1.0"
+mutate touch-safe-probe-count                        scripts/input/touch_platform.gd "	if parts.size() != 5:
+		return values" "	if parts.size() != 4:
+		return values"
+mutate touch-suspend-keeps-buttons                   scripts/main.gd "func release_input_and_pause() -> void:
+	_release_touch_state()" "func release_input_and_pause() -> void:
+	input.release_all()"
+mutate touch-cancel-releases-every-button           scripts/main.gd "	if event is InputEventScreenTouch and not touch_mode:
+		set_touch_mode(true)
+" "	if event is InputEventScreenTouch and not touch_mode:
+		set_touch_mode(true)
+	if event is InputEventScreenTouch and event.canceled:
+		_touch.release_all()
+"
+mutate touch-restart-keeps-buttons                   scripts/main.gd "		_cancel_then_release_buttons.call_deferred(held)" "		pass"
+mutate touch-synthetic-cancel-is-a-lift              scripts/main.gd "		taken.canceled = true
+" "		taken.canceled = false
+"
+mutate touch-synthetic-cancel-wrong-finger           scripts/main.gd "		taken.index = index
+" "		taken.index = 0
+"
+mutate touch-button-up-forgets-every-held            scripts/touch/touch_controls.gd "		_held.erase(id)
+" "		_held.clear()
+"
+mutate touch-web-cancel-is-a-lift                    scripts/input/touch_platform.gd "	event.canceled = true
+" "	event.canceled = false
+"
+mutate touch-web-cancel-not-fed                      scripts/input/touch_platform.gd "		Input.parse_input_event(event)" "		pass"
+mutate touch-web-cancel-wrong-finger                 scripts/input/touch_platform.gd "	event.index = int(numbers[0])" "	event.index = 0"
+mutate touch-safe-probe-failure-drops-override       scripts/input/touch_platform.gd "	var page_width: float = probe[4] if probe.size() == 5 else 0.0
+" "	var page_width: float = probe[4] if probe.size() == 5 else 0.0
+	if probe.size() != 5:
+		return Vector4.ZERO
+"
+mutate touch-hud-key-help-in-touch-play              scripts/hud.gd " and not gives_way and not _touch_mode" " and not gives_way"
+mutate touch-ui-fingers-forgotten                    scripts/input/touch_pointers.gd "		if _contacts[index].owner == Owner.UI:" "		if false:"
+mutate touch-fullscreen-on-press                     scripts/touch/touch_controls.gd "		if not on_release:
+			on_action.call())" "		on_action.call())"
+mutate touch-portrait-base-narrow                    scripts/input/touch_layout.gd "const PORTRAIT_BASE: Vector2i = Vector2i(740, 1280)" "const PORTRAIT_BASE: Vector2i = Vector2i(720, 1280)"
 echo
-echo "shard $SHARD of $SHARDS: $ran mutation(s) run, $caught caught"
+echo "shard $SHARD of $SHARDS: $ran mutation(s) run, $((caught + warned)) caught"
+if ((warned)); then echo "$warned mutation(s) were caught WITH A WARNING (a genuine FAIL line, then a crash, script error or timeout: a hygiene warning, not a failure; see the caught-with-warning lines)"; fi
 if ((survived)); then echo "$survived mutation(s) survived"; fi
-if ((inconclusive)); then echo "$inconclusive mutation(s) were inconclusive (crash, timeout or script error instead of a check verdict)"; fi
+if ((inconclusive)); then echo "$inconclusive mutation(s) were inconclusive (crash, timeout or script error and no failing check)"; fi
 if ((not_applied)); then echo "$not_applied mutation(s) were NOT APPLIED (stale search text: nothing was tested)"; fi
-((caught == ran && survived + inconclusive + not_applied == 0)) || exit 1
+((caught + warned == ran && survived + inconclusive + not_applied == 0)) || exit 1
 echo "all mutations were caught as behavioural rejections by the headless checks (0 inconclusive, 0 not applied)"
