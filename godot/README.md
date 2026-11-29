@@ -149,16 +149,33 @@ every `max(0.12, 0.42 - 0.02 w)` s. A wave has `5 + 3 w` enemies drawn from a po
 brutes from wave 2, spitters from wave 3**, brutes weighing more every wave. Foes are `1 + 0.1 (w - 1)` times as tough
 (1.35 times more when armed). **Nothing caps how many arrive**: wave 30 puts 95 enemies in the arena. A wave is over only when
 its queue, its markers and every living enemy are gone: then comes **WAVE CLEARED**, 0.7 s of slow motion, the sword drops to
-claim, and 3.2 s later the next wave. Armed foes arm by kind (husk 20 %, runner 12 %, spitter 22 %, brute 75 %) and the swords
+claim, and 3.2 s later the next wave. Armed foes arm by kind at half the prototype's chances, to keep drops from cluttering the arena (husk 10 %, runner 6 %, spitter 11 %, brute 37.5 %; the first wave's two guaranteed drops stay) and the swords
 they carry get better with the wave: Mythic below `min(25 %, 2 % + 2 % w)`, Rare below `min(55 %, 16 % + 4 % w)` (brutes carry
 better). The wave line shows the wave, your kills and, from three in a row, the chain; a chain of 10, 25, 50 and 100 is announced
 over you; healing motes (three a kill, half a point each) are the only healing. There is no end: a run is only lost (**R** restarts).
 Fixtures and the other dev encounters are unchanged.
 
+### Uploaded weapon sprites (test look)
+
+The default look uses the uploaded
+pink dagger for Fang, silver sword for Warden, blue spear for Pike and rainbow greatsword for Colossus. These are
+single-frame sprites with nearest-neighbor filtering and trails that follow each
+blade’s rendered tip, guard, hover height and tint. Combat and loadouts are unchanged. Add `--encounter=pike` to try the spear,
+or `--encounter=drops` to find and swap every sword type.
+Use `--visuals=placeholder` (browser: `?visuals=placeholder`) for the original drawn weapons.
+
+### Arena base map
+
+The arena is drawn from one baked image, `godot/art/map/arena_map.png`, made from the grass, tilled-dirt and hills
+tilesets in `godot/art/map/tilesets/` by `tools/godot/gen_arena_map.gd` (deterministic; the command is in its header):
+grass with tufts and flowers, a dirt clearing at the centre and a few patches, and wooded hills outside the walls with a
+cliff and stair along the north wall. The camera follows the player right up to a wall (it no longer stops 140 px past it),
+and the map reaches half a view beyond every wall. Purely cosmetic.
+
 ### Visual sets: replacing the player and sword art
 
 Slice #21 ([artist guide](../docs/art/replacing-visuals.md)). The player and the spirit swords are replaceable
-views (ADR 0003); a **visual set** names which scenes draw them. `placeholder` (the default, the shipped look) draws
+views (ADR 0003); a **visual set** names which scenes draw them. `sprites` is the default; `placeholder` draws
 them procedurally; `textured` draws texture sheets (`godot/art/placeholder/`, original placeholder drawings made by
 `tools/godot/gen_placeholder_art.gd`) with their own sizes, pivots, orientation and animation clips, kept in two
 settings resources. Pick one at launch: `Swordster.exe -- --visuals=textured` or `index.html?visuals=textured`

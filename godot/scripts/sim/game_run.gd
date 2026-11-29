@@ -32,7 +32,7 @@ extends RefCounted
 const TICK_RATE: int = 60
 const TICK_DT: float = 1.0 / 60.0
 const WORLD: Rect2 = Rect2(0.0, 0.0, 2600.0, 1800.0)
-## Reference view used by the camera clamp (prototype W x H).
+## Reference view (prototype W x H).
 const VIEW: Vector2 = Vector2(1280.0, 720.0)
 
 const PLAYER_RADIUS: float = 14.0
@@ -96,6 +96,8 @@ const AUTO_AIM_AHEAD: float = 300.0
 
 const CAMERA_LOOKAHEAD: float = 0.12
 const CAMERA_RATE: float = 7.0
+## How far past a wall the prototype's camera could see before it stopped (it no longer stops: the camera follows the
+## player right up to a wall, and the arena map is drawn wide enough for that). Kept for the HUD checks' sample cameras.
 const CAMERA_OVERSCAN: float = 140.0
 
 enum Outcome { RUNNING, SURVIVED, LOST }
@@ -503,9 +505,8 @@ func _update_player(dt: float) -> void:
 
 func _update_camera(dt: float) -> void:
 	var goal: Vector2 = position + velocity * CAMERA_LOOKAHEAD
+	# no clamp to the world: the camera follows the player consistently, even against a wall
 	camera += (goal - camera) * (1.0 - exp(-dt * CAMERA_RATE))
-	var half: Vector2 = VIEW * 0.5 - Vector2(CAMERA_OVERSCAN, CAMERA_OVERSCAN)
-	camera = camera.clamp(WORLD.position + half, WORLD.end - half)
 
 
 ## Enemies touching the player hurt it (unless invulnerable) and are knocked

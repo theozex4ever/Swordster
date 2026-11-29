@@ -67,7 +67,9 @@ Line numbers refer to `game/main.py` at this repository's base commit.
   `min(1, dt·14)`, spawn at the arena centre.
 - Camera follows `pos + vel·0.12` with `1 − e^(−7·dt)` easing, clamped to
   `[view/2 − 140, world − view/2 + 140]` (1639–1641), i.e. it may show 140 px past
-  the wall. View is the 1280×720 reference.
+  the wall. View is the 1280×720 reference. **The port drops this clamp**: its camera
+  keeps following the player against a wall (the arena map is drawn half a view past
+  every wall), so the two wall cases below check that it follows, not the prototype's stop.
 
 | Case (hold right unless noted) | Reference |
 |---|---|

@@ -69,7 +69,8 @@ All in `godot/tests/drops_swaps_checks.gd` (group `drops_swaps`), run through th
 | colour (RGB) | 205 205 215 | 90 175 255 | 255 196 60 |
 
 Element adjectives: fire "Ember", ice "Frost", poison "Venom" (a sword is named "Rare Ember Fang"). Armed chances: husk 0.20,
-runner 0.12, spitter 0.22, brute 0.75. Drop weights Fang 3, Warden 3, Pike 2.5, Colossus 1.6 (total 10.1). Armed health 1.35x
+runner 0.12, spitter 0.22, brute 0.75 (the port now halves them, `LootDefs.ARMED_CHANCE_SCALE` = 0.5, so fewer drops
+clutter the arena; the checks scale the prototype values and the edge probes' rolls by it, exactly). Drop weights Fang 3, Warden 3, Pike 2.5, Colossus 1.6 (total 10.1). Armed health 1.35x
 (`Enemy.__init__`), checked for every kind at waves 1, 2 and 5. A pickup lives 45 s and is claimed from strictly less than 80 px.
 Checks: `_check_definitions`, `_check_matrix` (all 36 type x rarity x element swords: name, damage, cooldown, range, ultimate
 recharge, size, length, element colour and the six card lines; plus Common < Rare < Mythic for every type).
@@ -159,7 +160,7 @@ all counters. Checks: `_check_rules`.
   text shown over everything), the touch joystick indicator and the world-space effects (range rings, floating texts). If no spot clears
   the HUD (a view smaller than the card plus the HUD; the 1280 x 720 minimum logical view never is, checked) the card goes where it covers
   the least HUD area and stays inside the view; each slot card
-  gains a rarity tag, a border in the rarity's colour and a "key N swaps this sword" line. A new baked sound, `sfx_chime`, stands in
+  gains a rarity tag, a border in the rarity's colour and a "key N swaps this sword" line (since removed from the trimmed HUD; the pickup card names the keys). A new baked sound, `sfx_chime`, stands in
   for the prototype's chime.
 - **Dev encounter.** `drops` (`RunScenario.drops_encounter`; the dev button / `C` after the colossus encounter, `--encounter=drops`,
   `?encounter=drops`): twelve armed foes ringed 520 px around the player (all four enemy kinds, all four sword types, four of each

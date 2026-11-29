@@ -53,13 +53,21 @@ func _ok(label: String, condition: bool, detail: String = "") -> void:
 # ------------------------------------------------------------------ selection
 func _check_selection() -> void:
 	print("visual replacement: the look is chosen by a presentation setting, the shipped look stays the default")
-	_ok("the shipped look is the default", VisualSets.DEFAULT == VisualSets.PLACEHOLDER and VisualSets.resolve("") == VisualSets.PLACEHOLDER)
-	_ok("an unknown or misspelled set keeps the default", VisualSets.resolve("fancy") == VisualSets.PLACEHOLDER and VisualSets.resolve("textur") == VisualSets.PLACEHOLDER)
+	_ok("the shipped look is the default", VisualSets.DEFAULT == VisualSets.SPRITES and VisualSets.resolve("") == VisualSets.SPRITES)
+	_ok("an unknown or misspelled set keeps the default", VisualSets.resolve("fancy") == VisualSets.SPRITES and VisualSets.resolve("textur") == VisualSets.SPRITES)
 	_ok("the textured set is asked for by name, in any case", VisualSets.resolve("textured") == VisualSets.TEXTURED and VisualSets.resolve(" Textured ") == VisualSets.TEXTURED)
-	_ok("two sets exist", VisualSets.ids().size() == 2 and VisualSets.ids().has(VisualSets.PLACEHOLDER) and VisualSets.ids().has(VisualSets.TEXTURED))
+	_ok("three sets exist", VisualSets.ids().size() == 3 and VisualSets.ids().has(VisualSets.PLACEHOLDER) and VisualSets.ids().has(VisualSets.TEXTURED) and VisualSets.ids().has(VisualSets.SPRITES))
 	_ok("a launch option and a page address both carry it", LaunchOptions.VISUALS_ARGUMENT_PREFIX == "--visuals=" and LaunchOptions.VISUALS_QUERY == "visuals")
 	_ok("with nothing asked for, nothing is requested", LaunchOptions.requested_visuals().is_empty() and LaunchOptions.visuals_from(PackedStringArray()).is_empty())
 	_ok("the launch option is read among the other arguments", LaunchOptions.visuals_from(PackedStringArray(["--encounter=drops", "--visuals=textured", "--visuals=other"])) == "textured" and LaunchOptions.visuals_from(PackedStringArray(["--encounter=drops", "--visual=textured"])).is_empty())
+	var sprite_scene: PackedScene = load(VisualSets.scene_path(VisualSets.SPRITES, "sword")) as PackedScene
+	var sprite_sword: TexturedSwordVisual = sprite_scene.instantiate() as TexturedSwordVisual
+	_ok("the sprites test look selects the uploaded dagger, sword, spear and greatsword", VisualSets.resolve("sprites") == VisualSets.SPRITES and sprite_sword.settings.fang.texture.resource_path.ends_with("sprites/dagger.png") and sprite_sword.settings.warden.texture.resource_path.ends_with("sprites/sword.png") and sprite_sword.settings.pike.texture.resource_path.ends_with("sprites/spear.png") and sprite_sword.settings.colossus.texture.resource_path.ends_with("sprites/greatsword.png"))
+	sprite_sword.free()
+	# the camera follows the player right up to a wall, so the base map must reach half a view (plus the camera's lead) past each
+	var lead: float = GameRun.PLAYER_SPEED * GameRun.CAMERA_LOOKAHEAD + 1.0
+	var seen: Rect2 = GameRun.WORLD.grow_individual(GameRun.VIEW.x * 0.5 + lead, GameRun.VIEW.y * 0.5 + lead, GameRun.VIEW.x * 0.5 + lead, GameRun.VIEW.y * 0.5 + lead)
+	_ok("the arena's base map covers everything a camera on the player can show (%s covers %s)" % [ArenaFloor.map_rect(), seen], ArenaFloor.map_rect().encloses(seen) and ArenaFloor.MAP_SCALE == 3.0)
 	var actor_scene: PackedScene = load(VisualSets.scene_path(VisualSets.TEXTURED, "actor")) as PackedScene
 	var sword_scene: PackedScene = load(VisualSets.scene_path(VisualSets.TEXTURED, "sword")) as PackedScene
 	var enemy_scene: PackedScene = load(VisualSets.scene_path(VisualSets.TEXTURED, "enemy")) as PackedScene
@@ -528,7 +536,7 @@ func _check_equivalence() -> void:
 	print("visual replacement: the same fights play out identically with the drawn and the textured look")
 	for fight: String in FIGHTS:
 		var bare: Dictionary = _play_bare(fight)
-		var drawn: Dictionary = await _play_main(fight, "")
+		var drawn: Dictionary = await _play_main(fight, VisualSets.PLACEHOLDER)
 		var textured: Dictionary = await _play_main(fight, VisualSets.TEXTURED)
 		var busy: bool = int(bare["hit_cues"]) >= 10 and int(bare["kills"]) >= 1 and int(bare["cues"]) >= 40
 		_ok("%s: the fight is worth comparing (%d cues, %d hits, %d kills)" % [fight, bare["cues"], bare["hit_cues"], bare["kills"]], busy)
@@ -648,8 +656,20 @@ func _reskin(root: Node) -> void:
 # ------------------------------------------------------------------ real scene
 func _check_real_scene() -> void:
 	print("visual replacement: the real arena shows the replacement and survives a restart")
-	var drawn: Main = await _new_main(RenderRateScenario.scenario(RenderRateScenario.DROPS), "")
-	_ok("by default the arena shows the drawn actor and swords", drawn.visual is PlaceholderActorVisual and drawn.sword_visual.resource_path.ends_with("placeholder_sword.tscn"))
+	var sprites: Main = await _new_main(RenderRateScenario.scenario(RenderRateScenario.DROPS), "")
+	var effects: EffectsLayer = sprites._presenter._effects
+	var aligned: bool = true
+	for sword: SwordState in sprites.run.swords:
+		var key: int = sword.get_instance_id()
+		var view: TexturedSwordVisual = sprites._presenter._sword_visuals[key] as TexturedSwordVisual
+		var blade: Sprite2D = view.blade_sprite()
+		var trail: Array = effects._trails[key]
+		var point: Dictionary = trail.back()
+		aligned = aligned and Vector2(point["tip"]).is_equal_approx(effects.to_local(blade.to_global(Vector2(0.0, blade.offset.y)))) and Vector2(point["guard"]).is_equal_approx(effects.to_local(blade.global_position)) and point["color"] == blade.modulate
+	_ok("uploaded sprite trails follow the rendered blade endpoints, lift, scale and tint", aligned and effects._trails.size() == 3)
+	sprites.queue_free()
+	var drawn: Main = await _new_main(RenderRateScenario.scenario(RenderRateScenario.DROPS), VisualSets.PLACEHOLDER)
+	_ok("the placeholder option shows the drawn actor and swords", drawn.visual is PlaceholderActorVisual and drawn.sword_visual.resource_path.ends_with("placeholder_sword.tscn"))
 	var main: Main = await _new_main(RenderRateScenario.scenario(RenderRateScenario.DROPS), VisualSets.TEXTURED)
 	_ok("the visuals setting swaps the arena's actor, swords and enemies without any other change", main.visual is TexturedActorVisual and main.sword_visual.resource_path.ends_with("textured_sword.tscn") and main.enemy_visual.resource_path.ends_with("placeholder_enemy.tscn"))
 	for tick: int in 120:

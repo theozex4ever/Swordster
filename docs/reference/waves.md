@@ -89,7 +89,8 @@ distribution from four places (inside the arena, within 720 px, the prototype's 
 
 ### Arming and rarity (`Game.start_wave` 1449-1460; ported by #17, now played every wave)
 
-Husk 20 %, runner 12 %, spitter 22 %, brute 75 % to carry a sword; the first two enemies of **wave 1** carry one for sure, the very
+Husk 20 %, runner 12 %, spitter 22 %, brute 75 % to carry a sword (the port halves these with
+`LootDefs.ARMED_CHANCE_SCALE`; the sampled-wave check compares against the prototype's shares times that scale); the first two enemies of **wave 1** carry one for sure, the very
 first a Pike; Mythic below `min(0.25, 0.02 + 0.02 w) + 0.075 [brute]`, Rare below `min(0.55, 0.16 + 0.04 w) + 0.15 [brute]`.
 `LootDefs` pins every branch from scripted draws (#17). This slice adds the **distribution over played waves**: for nine sampled
 waves the shares of each kind, of armed by kind, of each rarity (and of a brute's), of each sword type and of each element agree with

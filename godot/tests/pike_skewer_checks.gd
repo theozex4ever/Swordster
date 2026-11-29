@@ -1163,6 +1163,7 @@ func _check_fixture_and_launch() -> void:
 # ------------------------------------------------------ real Main scene
 func _main_with(scenario: RunScenario, sword_scene: String = "") -> Main:
 	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	main.sword_visual = load("res://scenes/placeholder_sword.tscn") as PackedScene
 	main.scenario = scenario
 	if not sword_scene.is_empty():
 		main.sword_visual = load(sword_scene)
@@ -1196,8 +1197,8 @@ func _check_main_scene() -> void:
 	_tick_main(main, 5)
 	await _tree.process_frame
 	var hud: Hud = main._hud
-	_ok("the HUD cards name each slot's ultimate and sword: Skewer x3, Pike sword (skill shot), all READY",
-		hud._ult_names[0].text == "Skewer" and hud._ult_names[1].text == "Skewer" and hud._ult_names[2].text == "Skewer" and hud._ult_types[0].text.begins_with("Pike sword") and hud._ult_types[0].text.contains("skill shot")
+	_ok("the HUD cards name each slot's ultimate and sword: Skewer x3, Pike sword, all READY",
+		hud._ult_names[0].text == "Skewer" and hud._ult_names[1].text == "Skewer" and hud._ult_names[2].text == "Skewer" and hud._ult_types[0].text == "Pike sword"
 		and [0, 1, 2].all(func(slot: int) -> bool: return hud.ultimate_status(slot) == "READY" and hud.ultimate_card_visible(slot)))
 	var half: Vector2 = main.get_viewport().get_visible_rect().size * 0.5
 	var motion: InputEventMouseMotion = InputEventMouseMotion.new()
@@ -1292,8 +1293,8 @@ func _check_hud() -> void:
 			if not visible_rect.grow(0.5).encloses(control.get_global_rect()):
 				outside.append("%s %s" % [control.name, control.get_global_rect()])
 	_ok("the three slot cards and their texts (%d controls) are inside the %s view in a 1084x720 window: %s" % [counted, visible_rect.size, outside], outside.is_empty())
-	_ok("the cards read Skewer x3 with POISON, ICE and FIRE tags and 'Pike sword  skill shot' under the bar",
-		hud._ult_names[1].text == "Skewer" and hud._ult_elements[0].text == "POISON" and hud._ult_elements[1].text == "ICE" and hud._ult_elements[2].text == "FIRE" and hud._ult_types[2].text.begins_with("Pike sword") and hud._ult_types[2].text.contains("skill shot"))
+	_ok("the cards read Skewer x3 with POISON, ICE and FIRE tags and 'Pike sword' under the bar",
+		hud._ult_names[1].text == "Skewer" and hud._ult_elements[0].text == "POISON" and hud._ult_elements[1].text == "ICE" and hud._ult_elements[2].text == "FIRE" and hud._ult_types[2].text == "Pike sword")
 	_ok("the encounter legend names the Skewer count and the wall slams", hud._encounter_label.visible and hud._encounter_label.text.contains("PIKE ENCOUNTER") and hud._encounter_label.text.contains("skewers launched 0") and hud._encounter_label.text.contains("wall slams 0"))
 	window.queue_free()
 	await _tree.process_frame

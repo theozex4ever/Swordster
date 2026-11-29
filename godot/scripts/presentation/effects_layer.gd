@@ -63,6 +63,8 @@ var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var _bits: Array[Dictionary] = []
 ## Each sword's ribbon, by sword: the last TRAIL_POINTS of {tip, guard, intensity}.
 var _trails: Dictionary = {}
+## Presentation views supply the actual textured blade endpoints; procedural swords retain their reference ribbon.
+var sword_visuals: Dictionary = {}
 ## The ground the Colossus cracks, set by the presenter (it draws under the actors).
 var ground: GroundMarks
 
@@ -175,6 +177,13 @@ func _record_trails(run: GameRun) -> void:
 		var lift: Vector2 = Vector2(0.0, -sword.altitude)
 		var points: Array = _trails.get(key, [])
 		points.append({"tip": sword.position + heading * sword.length * 0.65 + lift, "guard": sword.position - heading * sword.length * 0.35 + lift, "color": _sword_color(sword.spec), "intensity": clampf((sword.velocity.length() + absf(sword.fall_speed)) / 1400.0, 0.12, 1.0)})
+		var visual: SwordVisual = sword_visuals.get(key)
+		if visual is TexturedSwordVisual:
+			var blade: Sprite2D = (visual as TexturedSwordVisual).blade_sprite()
+			var point: Dictionary = points.back()
+			point["tip"] = to_local(blade.to_global(Vector2(0.0, blade.offset.y)))
+			point["guard"] = to_local(blade.global_position)
+			point["color"] = blade.modulate
 		if points.size() > TRAIL_POINTS:
 			points.pop_front()
 		_trails[key] = points

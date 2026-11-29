@@ -1101,6 +1101,7 @@ func _check_fixture_and_launch() -> void:
 # ------------------------------------------------------ real Main scene
 func _main_with(scenario: RunScenario, sword_scene: String = "") -> Main:
 	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	main.sword_visual = load("res://scenes/placeholder_sword.tscn") as PackedScene
 	main.scenario = scenario
 	if not sword_scene.is_empty():
 		main.sword_visual = load(sword_scene)
