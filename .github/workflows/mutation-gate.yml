@@ -56,10 +56,16 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
         run: |
           # Pushes to main always run the pass. For a pull request the file list comes from the API (new and old
-          # names); if that fails the list is empty, which the script treats as "not docs-only".
+          # names). Only a COMPLETE list may skip the pass: if any page fails, the partial output is discarded and the
+          # pass runs. The API lists at most 3,000 files, so a pull request that size is treated as incomplete too.
           if [[ "$EVENT" == pull_request ]]; then
-            files="$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[] | .filename, (.previous_filename // empty)' || true)"
-            printf '%s\n' "$files" | bash tools/godot/mutation-gate-paths.sh | tee -a "$GITHUB_OUTPUT"
+            if files="$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[] | .filename, (.previous_filename // empty)')" \
+              && changed="$(gh api "repos/$REPO/pulls/$PR" --jq '.changed_files')" && ((changed < 3000)); then
+              printf '%s\n' "$files" | bash tools/godot/mutation-gate-paths.sh | tee -a "$GITHUB_OUTPUT"
+            else
+              echo "::warning::the pull request's complete file list could not be read; running the mutation pass"
+              echo "docs_only=false" | tee -a "$GITHUB_OUTPUT"
+            fi
           else
             echo "docs_only=false" | tee -a "$GITHUB_OUTPUT"
           fi

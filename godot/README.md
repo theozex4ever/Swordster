@@ -469,7 +469,7 @@ reports as an annotation (see *Exit codes*). The job also fails if the produced
 
 ### Mutation checks
 
-The checker lists every deliberate bug (about 1,330 at the time of writing; `SECTIONS=count` prints the number) in sections, one per slice
+The checker lists every deliberate bug (about 1,410 at the time of writing; `SECTIONS=count` prints the number) in sections, one per slice
 (`# --- <title> (slice #N)` in the script), after an ungrouped `core` block of
 simulation basics (speed, pause and resume, restart, the diagonal and wall clamps).
 Each mutation gets one of these verdicts:
@@ -549,7 +549,7 @@ Selection (all of these compose):
 | `ONLY=name,name` | only the named mutations (an unknown name is refused); combined with `SECTIONS`, only those inside the chosen sections. |
 | `SHARD=i SHARDS=n` | every n-th mutation of the selection starting at `i`, so `n` copies run in parallel over the same list. |
 | `FAST=0` | the strict classic mode described above (default `FAST=1`). |
-| `QUICK_TIMEOUT=60 FULL_TIMEOUT=120` | seconds a focused or quick step, and a full or classic run, may take (the runner's regression test shortens them). |
+| `QUICK_TIMEOUT=60 FULL_TIMEOUT=240` | seconds a focused or quick step, and a full or classic run, may take (the runner's regression test shortens them). |
 
 A new section needs no registration: append its `mutate` lines under a
 `# --- <title> (slice #N)` header and it becomes selectable.

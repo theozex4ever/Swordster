@@ -145,6 +145,10 @@ on = re.search(r"^on:\n((?:(?:  .*)?\n)+)", gate, re.M).group(1)
 assert "paths" not in on, "the gate's trigger has a path filter (paths / paths-ignore): a docs-only pull request would never report the required check"
 assert re.search(r"^  pull_request:", on, re.M), "the gate no longer triggers on pull requests"
 assert "mutation-gate-paths.sh" in gate and "skip: ${{ needs.changes.outputs.docs_only == 'true' }}" in gate, "the gate does not decide docs-only inside the workflow"
+# A failed or partial file listing must run the pass: no `|| true` keeping a partial list, and an explicit fallback.
+decide = gate[gate.index("id: decide"):gate.index("  mutation:")]
+assert "|| true" not in decide, "the file listing swallows its failure: a partial list could read as docs-only"
+assert "if files=" in decide and decide.count('echo "docs_only=false"') == 2, "a failed file listing must fall back to docs_only=false"
 # `all shards` must always run and report: it is `if: always()` and the skip path succeeds without judging.
 summary = reusable[reusable.index("  summary:"):]
 assert "name: all shards" in summary and "if: always()" in summary, "the aggregate job must always run"
