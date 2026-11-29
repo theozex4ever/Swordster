@@ -60,7 +60,7 @@ jobs:
           # pass runs. The API lists at most 3,000 files, so a pull request that size is treated as incomplete too.
           if [[ "$EVENT" == pull_request ]]; then
             if files="$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[] | .filename, (.previous_filename // empty)')" \
-              && changed="$(gh api "repos/$REPO/pulls/$PR" --jq '.changed_files')" && ((changed < 3000)); then
+              && changed="$(gh api "repos/$REPO/pulls/$PR" --jq '.changed_files')" && [[ "$changed" =~ ^[0-9]+$ ]] && ((changed < 3000)); then
               printf '%s\n' "$files" | bash tools/godot/mutation-gate-paths.sh | tee -a "$GITHUB_OUTPUT"
             else
               echo "::warning::the pull request's complete file list could not be read; running the mutation pass"

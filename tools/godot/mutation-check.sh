@@ -396,8 +396,10 @@ mutate touch-steals-pointer scripts/input/touch_joystick.gd  "if pointer == -1 a
 mutate touch-ignores-cancel scripts/input/touch_joystick.gd  "		if touch.index == pointer:
 			release()" "		if touch.index == pointer and not touch.canceled:
 			release()"
-mutate focus-keeps-input    scripts/main.gd "	input.release_all()
-	if run != null and not run.paused:" "	if run != null and not run.paused:"
+mutate focus-keeps-input    scripts/main.gd "func release_input_and_pause() -> void:
+	_release_touch_state()
+	if run != null" "func release_input_and_pause() -> void:
+	if run != null"
 mutate focus-keeps-running  scripts/main.gd "	if run != null and not run.paused:
 		_submit(GameCommand.pause())" "	if false:
 		_submit(GameCommand.pause())"
