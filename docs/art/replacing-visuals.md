@@ -90,6 +90,6 @@ to look at. Press **Tab** to show attack ranges. Check:
 
 ## 6. Prove the fight did not change
 
-`./build-godot.sh --checks-only` replays the same scripted fights with the default and with the textured look, with
+`./build-godot.sh --checks-only` replays the same scripted fights with the drawn (`placeholder`) and the textured look, with
 art of a very different size, pivot, orientation and animation speed, and requires every movement, hit, damage,
 cooldown and target to be identical tick for tick. If it passes, your art is only art.

@@ -126,9 +126,9 @@ Slice #17 ([reference](../docs/reference/drops-swaps.md)). An **armed enemy** ca
 any type, element and rarity (Common, Rare or Mythic), drawn beside it; its health is 1.35 times an unarmed
 one's. When it dies the exact sword lies where it fell for 45 s (it blinks for the last 6) with a ring of its
 rarity's colour, a pillar of light for a Rare or Mythic one and its name floating up. Stand within 80 px of a drop
-(the **nearest** one counts, the first of two equally near) and a card shows its name, what the type is for, damage,
-speed and range with the rarity applied, its element, its ultimate and how long that takes to recharge, and how it
-compares with each of the three swords you hold. **1, 2 or 3** swap it into that **sword slot**: the new sword
+(the **nearest** one counts, the first of two equally near) and a compact card shows its name, damage, speed and
+range with the rarity applied, its ultimate and how long that takes to recharge (tinted by its element), how it
+compares with each of the three swords you hold, and the swap keys. **1, 2 or 3** swap it into that **sword slot**: the new sword
 starts where the drop lay and rises to your side, the old one drops just below it (up to 20 px to either side) to be
 claimed back, and the slot **keeps its ultimate recharge as a fraction**, so a swap can neither reset a recharge nor skip
 one (a Common sword with half its Cataclysm recharge left becomes a Mythic one with half of *its* shorter recharge
