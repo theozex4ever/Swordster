@@ -3,10 +3,11 @@
 
   python3 tools/godot/test_publish.py        (add -v for each case)
 
-GitHub is replaced by an in-memory fake, butler by a small script that records pushes
-and can be told to fail, and itch.io's version report by the fake's record. These prove
-the tool's decisions (what it accepts, refuses, pushes and restores); they are not
-evidence about the real GitHub API, butler or the itch.io page.
+GitHub is replaced by an in-memory fake (which enforces the documented create-release
+rule on workflow files), butler by a small script that records pushes and can be told to
+fail, before or after itch.io takes the build, and itch.io's version report by the fake's
+record. These prove the tool's decisions (what it accepts, refuses, pushes and restores);
+they are not evidence about the real GitHub API, butler or the itch.io page.
 """
 import contextlib
 import hashlib
@@ -15,9 +16,11 @@ import json
 import os
 import shutil
 import stat
+import subprocess
 import sys
 import tempfile
 import unittest
+import urllib.error
 import zipfile
 from pathlib import Path
 from unittest import mock
@@ -32,6 +35,7 @@ COMMIT = "5c8fe675214685f8cd52abbf8cd48929b68c2a83"
 BID = "20261129-160926-5c8fe6752"
 GOOD_COMMIT = "92c0c6f19aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 GOOD = "20261116-052412-92c0c6f19"
+DEFAULT_BRANCH = "main"
 REPO_ID = 1401186516
 SECRET = "test-key-must-never-be-printed"
 
@@ -50,7 +54,8 @@ state["pushes"].append([channel, version, os.path.basename(src), bool(os.environ
 count = sum(1 for p in state["pushes"] if p[0] == channel)
 fail = [f.split(":") for f in os.environ.get("FAKE_BUTLER_FAIL", "").split(",") if f]
 failed = any(ch == channel and (n == "*" or int(n) == count) for ch, n in fail)
-if not failed:
+# FAKE_BUTLER_FAIL_LATE=1: itch.io takes the build, then butler still exits 1 (lost response).
+if not failed or os.environ.get("FAKE_BUTLER_FAIL_LATE") == "1":
     state["latest"][channel] = version
 json.dump(state, open(state_path, "w"))
 sys.exit(1 if failed else 0)
@@ -105,6 +110,9 @@ class FakeGitHub:
     def __init__(self, files: Path):
         self.files, self.artifacts, self.runs, self.release_list = files, [], {}, []
         self.calls = 0
+        # Commits whose .github/workflows differ from the default branch. The real GOOD commit
+        # (92c0c6f19) has a different mutation.yml.
+        self.other_workflow_commits = {GOOD_COMMIT}
 
     def _call(self):
         self.calls += 1
@@ -149,8 +157,17 @@ class FakeGitHub:
         self._call()
         return list(self.release_list)
 
+    def default_branch(self):
+        self._call()
+        return DEFAULT_BRANCH
+
     def create_draft_release(self, tag, name, body, target):
         self._call()
+        # docs.github.com/rest/releases/releases#create-a-release: a target whose workflow
+        # files differ from the default branch needs the workflows permission, which the
+        # workflow's GITHUB_TOKEN cannot have; GitHub answers 403/404.
+        if target in self.other_workflow_commits:
+            raise urllib.error.HTTPError("https://api.invalid/releases", 403, "needs workflows permission", {}, None)
         rel = {"id": len(self.release_list) + 1, "tag_name": tag, "name": name, "body": body, "draft": True,
                "target_commitish": target, "created_at": f"2026-11-29T00:00:{len(self.release_list):02d}Z",
                "assets": [], "upload_url": "https://uploads.invalid/{?name}"}
@@ -189,7 +206,7 @@ class Base(unittest.TestCase):
         for p in patches:
             p.start()
             self.addCleanup(p.stop)
-        for k in ("FAKE_BUTLER_FAIL", "FAKE_BUTLER_VERSION", "SWORDSTER_BUTLER_URL"):
+        for k in ("FAKE_BUTLER_FAIL", "FAKE_BUTLER_FAIL_LATE", "FAKE_BUTLER_VERSION", "SWORDSTER_BUTLER_URL"):
             os.environ.pop(k, None)
         self.unconfirmed = False
         self.stale_reads = 0
@@ -440,10 +457,49 @@ class Publication(Base):
         self.assertEqual([p[2] for p in pushes], [f"Swordster-{BID}-web", f"Swordster-{BID}-windows.zip"])
         self.assertTrue(all(p[3] for p in pushes), "butler must receive BUTLER_API_KEY")
 
-    def test_first_push_fails_nothing_changed(self):
+    def live(self, web, windows):
+        state = json.loads(self.state.read_text())
+        state["latest"] = {"web": web, "windows": windows}
+        self.state.write_text(json.dumps(state))
+
+    def latest_versions(self):
+        return json.loads(self.state.read_text())["latest"]
+
+    def test_first_push_fails_known_good_restored(self):
         os.environ["FAKE_BUTLER_FAIL"] = "web:1"
-        self.assertEqual(self.run_main("publish", BID), publish.EXIT_UNCHANGED, self.output)
-        self.assertEqual(self.pushes(), [("web", BID)])
+        self.assertEqual(self.run_main("publish", BID), publish.EXIT_RESTORED, self.output)
+        self.assertEqual(self.pushes(), [("web", BID), ("web", GOOD), ("windows", GOOD)])
+        self.assertEqual(self.latest_versions(), {"web": GOOD, "windows": GOOD})
+
+    def test_first_push_fails_after_itch_took_it_is_restored(self):
+        # The web build is live, but butler exits 1: a failure is never "unchanged".
+        self.live(GOOD, GOOD)
+        os.environ.update(FAKE_BUTLER_FAIL="web:1", FAKE_BUTLER_FAIL_LATE="1")
+        self.assertEqual(self.run_main("publish", BID), publish.EXIT_RESTORED, self.output)
+        self.assertEqual(self.pushes(), [("web", BID), ("web", GOOD), ("windows", GOOD)])
+        self.assertEqual(self.latest_versions(), {"web": GOOD, "windows": GOOD})
+        self.assertNotIn("unchanged", self.output + (self.tmp / "sum.md").read_text())
+
+    def test_first_push_times_out_after_itch_took_it_is_restored(self):
+        self.live(GOOD, GOOD)
+        real_run = subprocess.run
+
+        def run(cmd, **kw):
+            result = real_run(cmd, **kw)
+            if cmd[1:2] == ["push"] and cmd[3].endswith(":web") and cmd[-1] == BID:
+                raise subprocess.TimeoutExpired(cmd, kw.get("timeout"))
+            return result
+        with mock.patch.object(publish.subprocess, "run", run):
+            self.assertEqual(self.run_main("publish", BID), publish.EXIT_RESTORED, self.output)
+        self.assertEqual(self.pushes(), [("web", BID), ("web", GOOD), ("windows", GOOD)])
+        self.assertEqual(self.latest_versions(), {"web": GOOD, "windows": GOOD})
+
+    def test_restore_after_first_push_failure_also_fails_is_mixed(self):
+        self.live(GOOD, GOOD)
+        os.environ.update(FAKE_BUTLER_FAIL="web:*", FAKE_BUTLER_FAIL_LATE="1")
+        self.assertEqual(self.run_main("publish", BID), publish.EXIT_MIXED, self.output)
+        self.assertEqual(self.pushes(), [("web", BID), ("web", GOOD)], "no retry beyond one restore")
+        self.assertIn("channels may differ", (self.tmp / "sum.md").read_text())
 
     def test_second_push_fails_known_good_restored(self):
         os.environ["FAKE_BUTLER_FAIL"] = "windows:1"
@@ -499,6 +555,14 @@ class FirstPublication(Base):
         self.gh.add_ci_pair(BID, COMMIT)
         self.assertEqual(self.run_main("publish", BID, "--allow-no-known-good"), 0, self.output)
 
+    def test_first_push_failure_without_known_good_is_mixed_not_unchanged(self):
+        self.gh.add_ci_pair(BID, COMMIT)
+        os.environ.update(FAKE_BUTLER_FAIL="web:1", FAKE_BUTLER_FAIL_LATE="1")
+        self.assertEqual(self.run_main("publish", BID, "--allow-no-known-good"), publish.EXIT_MIXED, self.output)
+        self.assertEqual(self.pushes(), [("web", BID)])
+        self.assertEqual(json.loads(self.state.read_text())["latest"], {"web": BID}, "the failed push did land")
+        self.assertIn("may still have reached itch.io", (self.tmp / "sum.md").read_text())
+
 
 class Retention(Base):
     def test_retain_makes_one_private_draft_with_provenance(self):
@@ -506,12 +570,21 @@ class Retention(Base):
         [rel] = self.gh.release_list
         self.assertTrue(rel["draft"])
         self.assertEqual(rel["tag_name"], f"itch-known-good-{GOOD}")
-        self.assertEqual(rel["target_commitish"], GOOD_COMMIT)
+        self.assertEqual(rel["target_commitish"], DEFAULT_BRANCH, "storage anchor, not the pair's commit")
         self.assertEqual([a["name"] for a in rel["assets"]], [f"swordster-{GOOD}-pair.zip"])
         prov = publish._provenance_of(rel)
         self.assertEqual((prov["build_id"], prov["source_commit"]), (GOOD, GOOD_COMMIT))
         self.assertEqual(prov["pair_zip_sha256"], sha256(rel["assets"][0]["_file"]))
         self.assertEqual(self.pushes(), [], "retaining never pushes")
+
+    def test_retains_a_commit_whose_workflows_differ_from_the_default_branch(self):
+        newer = "20261129-061146-8e27fdbe3"
+        commit = "8e27fdbe3" + "b" * 31
+        self.gh.other_workflow_commits.add(commit)  # e.g. a same-repo branch that edits a workflow
+        self.retain_good(newer, commit)
+        rel = self.gh.release_list[-1]
+        self.assertEqual(publish._provenance_of(rel)["source_commit"], commit)
+        self.assertEqual(self.run_main("rollback", newer), 0, self.output)
 
     def test_retain_is_idempotent(self):
         self.retain_good()
@@ -554,6 +627,33 @@ class Retention(Base):
         self.retain_good()
         os.environ["FAKE_BUTLER_FAIL"] = "windows:1"
         self.assertEqual(self.run_main("rollback"), publish.EXIT_MIXED, self.output)
+
+    def test_rollback_first_push_failure_is_mixed(self):
+        self.retain_good()
+        os.environ["FAKE_BUTLER_FAIL"] = "web:1"
+        self.assertEqual(self.run_main("rollback"), publish.EXIT_MIXED, self.output)
+        self.assertEqual(self.pushes(), [("web", GOOD)])
+
+
+class GitHubRequests(unittest.TestCase):
+    """The real publish.GitHub class, with only the HTTP layer replaced."""
+
+    def setUp(self):
+        self.gh = publish.GitHub("o/r", "token")
+        self.sent = []
+
+        def fake_open(method, url, data=None, headers=None, auth=True):
+            self.sent.append((method, url, json.loads(data) if data else None))
+            reply = {"id": 7, "default_branch": "trunk"} if method == "GET" else {"id": 1}
+            return io.BytesIO(json.dumps(reply).encode())
+        self.gh._open = fake_open
+
+    def test_release_target_is_the_default_branch_from_the_repository(self):
+        self.assertEqual(self.gh.default_branch(), "trunk")
+        self.gh.create_draft_release("itch-known-good-x", "n", "b", self.gh.default_branch())
+        method, url, body = self.sent[-1]
+        self.assertEqual((method, url), ("POST", "https://api.github.com/repos/o/r/releases"))
+        self.assertEqual((body["target_commitish"], body["draft"]), ("trunk", True))
 
 
 class InstallButler(Base):

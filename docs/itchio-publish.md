@@ -22,7 +22,7 @@ credentials. The publish workflow never builds anything. It has three actions:
 
 | Action | Input | What happens |
 |---|---|---|
-| `publish` | `build_id` (required) | Selects the CI pair `swordster-<build_id>`, checks where it came from and what it contains, then pushes it to the `web` and `windows` channels. If the second push fails, it pushes the known-good pair back to both channels. |
+| `publish` | `build_id` (required) | Selects the CI pair `swordster-<build_id>`, checks where it came from and what it contains, then pushes it to the `web` and `windows` channels. If either push fails, it pushes the known-good pair back to both channels. |
 | `rollback` | `build_id` (optional) | Pushes the retained known-good pair to both channels. By default that is the most recently retained pair; give `build_id` to pick a different retained one. |
 | `retain` | `build_id` (required) | Keeps the CI pair `<build_id>` as a known-good pair, so it outlives the artifact's 90 days. Pushes nothing. |
 
@@ -54,6 +54,14 @@ polls itch.io's update-check API (`https://api.itch.io/wharf/latest`, documented
 docs) until both channels report the expected build ID, for up to 30 minutes. It reports each
 channel in the job summary.
 
+**A failed push may still have changed its channel.** butler can exit with an error, or time out,
+after itch.io has already taken the build (butler finalizes the build on itch.io before it reports
+some failures). So the tool never treats a failed push as "nothing changed". After any failed push,
+`publish` pushes the known-good pair back to both channels, once, and confirms it. If there is
+nothing to restore (a publication with `allow_no_known_good`, or a failing `rollback`, which is
+itself the restore) or that restore fails, it stops with exit 24: the channels may differ. It
+does not retry further.
+
 ### Exit codes
 
 | Code | Meaning | What to do |
@@ -61,10 +69,11 @@ channel in the job summary.
 | 0 | Done. For `publish` and `rollback`, itch.io confirmed both channels at the expected build. | Do the tester checks below. |
 | 20 | The configuration, credentials or GitHub access is missing or wrong. Nothing was pushed. | Fix the setup, then run again. |
 | 21 | The selected pair or the known-good pair was rejected (provenance or contents). Nothing was pushed. | Read the message. Pick another build, or retain a new known-good pair. |
-| 22 | The first push failed. Neither channel was changed by this run. | Run again. Check the page if in doubt. |
-| 23 | One channel was updated and the other failed. The known-good pair was pushed back to both and confirmed. **The requested build is not live.** | Find the cause, then publish again. |
-| 24 | The channels may now carry different builds, and they could not be restored. | Run `rollback`. If that also fails, restore by hand (see *Manual recovery*). |
+| 23 | A push failed (it may or may not have reached itch.io). The known-good pair was pushed back to both channels and confirmed. **The requested build is not live.** | Find the cause, then publish again. |
+| 24 | A push failed and the channels could not be restored: there was no known-good pair to restore, or the restore (or a `rollback`) push failed too. Each channel may carry the new build or its previous one. | Check the channel list on the itch.io edit page. Run `rollback`. If that also fails, restore by hand (see *Manual recovery*). |
 | 25 | Every push succeeded, but itch.io did not report the expected versions in time. | Check the channel list on the itch.io edit page. Run `rollback` if a channel is wrong. |
+
+There is no exit 22: no push failure is reported as leaving the channels unchanged.
 
 ## One-time setup (repository and itch.io owner only)
 
@@ -161,8 +170,12 @@ verifies it. Running `retain` again for the same build ID changes nothing.
   releases (GitHub REST docs). A published release would expose the build publicly. Never press
   *Publish release* on it.
 - **Draft tags.** GitHub's documentation does not say whether a draft release creates its git tag.
-  The tool points the tag at the pair's own commit, so even if a tag is created it marks the
-  right commit.
+  The release's target is the repository's default branch, because it is only storage: the pair's
+  own commit is in the provenance record in the release notes, and the read-back check uses that.
+  A target at the pair's commit would fail for any pair built from a commit whose workflow files
+  differ from the default branch (such as `20261116-052412-92c0c6f19`): GitHub then requires the
+  *workflows* permission, which the workflow's `GITHUB_TOKEN` cannot have (GitHub REST docs,
+  *Create a release*). So a tag, if one is created, marks the default branch, not the build.
 - **The default for `rollback`** is the most recently retained draft. Delete old drafts in the
   Releases page once you no longer want them.
 
@@ -183,8 +196,8 @@ file.
    Web folder:
    `butler push Swordster-<NEW>-web <ITCH_USER>/<PROJECT_SLUG>:web --userversion <NEW>`.
    Confirm that the page now shows mixed builds. Run `rollback`, then confirm both channels are back
-   at the known-good build. (The automatic restore after a failed second push, exit 23, is covered
-   only by the offline tests.)
+   at the known-good build. (The automatic restore after a failed push, exit 23, including a push
+   that failed after itch.io took the build, is covered only by the offline tests.)
 
 ### Manual recovery
 

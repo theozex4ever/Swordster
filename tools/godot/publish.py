@@ -22,11 +22,13 @@ Exit codes:
   2  usage
   20 configuration, credentials or GitHub access missing/invalid; nothing was pushed
   21 the selected or known-good pair was rejected (provenance, contents); nothing was pushed
-  22 the first push failed; neither channel was changed by this run
-  23 one channel was updated, the other failed; the known-good pair was re-pushed to both
-     and confirmed (the requested publication did NOT happen)
-  24 the channels may now carry different builds and could not be restored: act by hand
+  23 a push failed; the known-good pair was re-pushed to both channels and confirmed
+     (the requested publication did NOT happen)
+  24 a push failed and the channels could not be restored: each may carry the new build
+     or its previous one (act by hand)
   25 every push succeeded, but itch.io did not confirm the expected versions in time
+  (22 is not used: a failed push may still have reached itch.io, so no push failure is
+  ever reported as leaving the channels unchanged)
 """
 import hashlib
 import importlib.util
@@ -50,7 +52,7 @@ pack = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(pack)
 
 EXIT_OK, EXIT_USAGE = 0, 2
-EXIT_CONFIG, EXIT_REJECTED, EXIT_UNCHANGED, EXIT_RESTORED, EXIT_MIXED, EXIT_UNCONFIRMED = 20, 21, 22, 23, 24, 25
+EXIT_CONFIG, EXIT_REJECTED, EXIT_RESTORED, EXIT_MIXED, EXIT_UNCONFIRMED = 20, 21, 23, 24, 25
 
 BUILD_WORKFLOW = ".github/workflows/build.yml"
 # Build IDs CI produces: UTC timestamp and 9 commit characters, never -dirty or custom.
@@ -234,6 +236,9 @@ class GitHub:
 
     def repo_id(self) -> int:
         return self._json("GET", f"repos/{self.repo}")["id"]
+
+    def default_branch(self) -> str:
+        return self._json("GET", f"repos/{self.repo}")["default_branch"]
 
     def artifacts_named(self, name: str) -> list:
         q = urllib.parse.urlencode({"name": name, "per_page": 100})
@@ -457,20 +462,20 @@ def confirm(cfg: dict, expected: dict) -> bool:
 
 
 def push_pair(cfg: dict, pair: Pair, restore=None) -> int:
-    """Push both channels of `pair`. Not atomic: if the second push fails after the first
-    succeeded, re-push `restore` (the known-good pair) to both channels."""
-    pushed = []
+    """Push both channels of `pair`. Not atomic, and a failed push proves nothing about its
+    channel: butler can exit non-zero or time out after itch.io has already taken the build
+    (butler's push reports failures after finalizing). So after ANY failed push, re-push
+    `restore` (the known-good pair) to both channels once; without one, or if that fails
+    too, report that the channels may differ. Never retries further."""
     for channel, src in pair.channels():
         if butler_push(cfg, src, channel, pair.build_id):
-            pushed.append(channel)
             continue
-        if not pushed:
-            log(f"{channel} push failed before any channel changed; nothing was published")
-            summary(f"- Result: first push failed; no channel was changed by this run (exit {EXIT_UNCHANGED})")
-            return EXIT_UNCHANGED
-        log(f"{channel} push failed after {', '.join(pushed)} was updated: the channels now differ")
+        log(f"{channel} push of {pair.build_id} failed; it may still have reached itch.io, "
+            "so the channels may now differ")
         if restore is None:
-            summary(f"- Result: channels differ and no known-good pair is available (exit {EXIT_MIXED})")
+            summary(f"- Result: `{channel}` push of `{pair.build_id}` failed and there is no pair to restore; "
+                    f"a failed push may still have reached itch.io, so each channel may carry `{pair.build_id}` "
+                    f"or its previous build (exit {EXIT_MIXED})")
             return EXIT_MIXED
         log(f"Restoring the known-good pair {restore.build_id} to both channels")
         for ch, s in restore.channels():
@@ -541,7 +546,11 @@ def cmd_retain(build_id: str) -> int:
     body = ("Known-good Swordster pair kept for itch.io rollback (docs/itchio-publish.md). "
             "Draft on purpose: never publish this release.\n\n```json\n"
             + json.dumps(prov, indent=2, sort_keys=True) + "\n```\n")
-    rel = gh.create_draft_release(tag, f"Known-good itch.io pair {build_id}", body, prov["source_commit"])
+    # The release is storage only; the pair's commit is in the provenance above. Its target is
+    # the default branch because a target commit whose workflow files differ from the default
+    # branch needs the workflows permission, which GITHUB_TOKEN cannot have
+    # (docs.github.com/rest/releases/releases#create-a-release).
+    rel = gh.create_draft_release(tag, f"Known-good itch.io pair {build_id}", body, gh.default_branch())
     gh.upload_asset(rel, zpath.name, zpath)
     log(f"Uploaded {zpath.name} to draft release {tag}; reading it back")
     fetch_known_good(gh, work_dir(), build_id)
