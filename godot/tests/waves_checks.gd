@@ -360,10 +360,14 @@ func _check_distributions() -> void:
 				var kind_count: int = int(kinds.get(StringName(kind), 0))
 				var armed_share: float = float(int(armed_by_kind.get(StringName(kind), 0))) / float(maxi(1, kind_count))
 				# wave 1's first two are armed for sure: leave them out of the husks' chance by comparing the overall share there
-				if wave > 1 and not _share_agrees(armed_share, kind_count, float(entry["armed_by_kind"][kind]), int(entry["kinds"][kind])):
-					failures.append("wave %d: %s armed %.4f, prototype %.4f" % [wave, kind, armed_share, float(entry["armed_by_kind"][kind])])
-		if not _share_agrees(float(armed) / float(total), total, float(entry["armed_share"]), reference_total):
-			failures.append("wave %d: armed share %.4f, prototype %.4f" % [wave, float(armed) / float(total), float(entry["armed_share"])])
+				if wave > 1 and not _share_agrees(armed_share, kind_count, float(entry["armed_by_kind"][kind]) * LootDefs.ARMED_CHANCE_SCALE, int(entry["kinds"][kind])):
+					failures.append("wave %d: %s armed %.4f, prototype x scale %.4f" % [wave, kind, armed_share, float(entry["armed_by_kind"][kind]) * LootDefs.ARMED_CHANCE_SCALE])
+		# the drop tuning scales every rolled arming; wave 1's two guaranteed ones are kept whole
+		var per_wave: float = float(WaveDefs.enemy_count(wave))
+		var guaranteed: float = float(LootDefs.FIRST_WAVE_ARMED) if wave == 1 else 0.0
+		var expected_armed: float = (guaranteed + LootDefs.ARMED_CHANCE_SCALE * (float(entry["armed_share"]) * per_wave - guaranteed)) / per_wave
+		if not _share_agrees(float(armed) / float(total), total, expected_armed, reference_total):
+			failures.append("wave %d: armed share %.4f, prototype x scale %.4f" % [wave, float(armed) / float(total), expected_armed])
 		if armed > 0:
 			for tier: int in 3:
 				if not _share_agrees(float(rarity[tier]) / float(armed), armed, float(entry["rarity_share"][tier]), reference_armed):
@@ -381,7 +385,7 @@ func _check_distributions() -> void:
 				if not _share_agrees(float(int(elements.get(StringName(element), 0))) / float(armed), armed, float(entry["element_share"][element]), reference_armed):
 					failures.append("wave %d: element %s share %.4f, prototype %.4f" % [wave, element, float(int(elements.get(StringName(element), 0))) / float(armed), float(entry["element_share"][element])])
 		sampled.append("%d:%.0f%%" % [wave, 100.0 * float(armed) / float(total)])
-	_ok("over %d sampled waves each of waves 1, 2, 3, 4, 5, 8, 12, 20 and 30, every kind's share, how many arrive armed (overall and by kind: husk 20 %%, runner 12 %%, spitter 22 %%, brute 75 %%), the rarity mix (Mythic below min(0.25, 0.02 + 0.02 w), Rare below min(0.55, 0.16 + 0.04 w), brutes better), the sword types and the elements agree with the prototype's within sampling error (armed share by wave: %s; %d differ: %s)" % [600, sampled, failures.size(), failures.slice(0, 3)], failures.is_empty() and sampled.size() == 9)
+	_ok("over %d sampled waves each of waves 1, 2, 3, 4, 5, 8, 12, 20 and 30, every kind's share, how many arrive armed (overall and by kind: the prototype's husk 20 %%, runner 12 %%, spitter 22 %%, brute 75 %%, halved by the drop tuning), the rarity mix (Mythic below min(0.25, 0.02 + 0.02 w), Rare below min(0.55, 0.16 + 0.04 w), brutes better), the sword types and the elements agree with the prototype's within sampling error (armed share by wave: %s; %d differ: %s)" % [600, sampled, failures.size(), failures.slice(0, 3)], failures.is_empty() and sampled.size() == 9)
 	_ok("rarity progresses with the waves: Mythic and Rare grow until their caps (reference Mythic share at waves 1, 5, 12, 30: %s)" % [_rarity_progress()], _rarity_progress_ok())
 
 

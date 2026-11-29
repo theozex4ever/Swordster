@@ -385,6 +385,7 @@ mutate restart-keeps-enemies scripts/sim/game_run.gd "	enemies = []
 	for at: Vector2 in scenario.initial_husks:" "	projectiles = []
 	for at: Vector2 in scenario.initial_husks:"
 mutate camera-no-lookahead  scripts/sim/game_run.gd  "CAMERA_LOOKAHEAD: float = 0.12" "CAMERA_LOOKAHEAD: float = 0.0"
+mutate camera-stops-at-the-walls  scripts/sim/game_run.gd  "	camera += (goal - camera) * (1.0 - exp(-dt * CAMERA_RATE))" "	camera += (goal - camera) * (1.0 - exp(-dt * CAMERA_RATE)); camera = camera.clamp(WORLD.position + VIEW * 0.5 - Vector2(140.0, 140.0), WORLD.end - VIEW * 0.5 + Vector2(140.0, 140.0))"
 mutate telegraph-shortened  scripts/sim/spawn_marker.gd "TELEGRAPH: float = 0.7" "TELEGRAPH: float = 0.1"
 mutate wave-never-clears    scripts/sim/wave_director.gd "		if _wave_count > 0 and wave >= _wave_count:
 			survived = true" "		if _wave_count > 0 and wave >= _wave_count:
@@ -1089,7 +1090,7 @@ mutate warden-dev-button-title                      scripts/sim/run_scenario.gd 
 			return \"Warden\"
 " ""
 mutate warden-legend-lost                           scripts/hud.gd "	elif run.scenario.encounter == RunScenario.ENCOUNTER_WARDEN:" "	elif false:"
-mutate sword-card-type-lost                         scripts/hud.gd "		_ult_types[slot].text = \"%s sword%s\" % [SwordDefs.display_name(sword.spec.type_id), \"  skill shot\" if SwordDefs.ultimate_is_shot(sword.spec.type_id) else \"\"]" "		_ult_types[slot].text = \"\""
+mutate sword-card-type-lost                         scripts/hud.gd "		_ult_types[slot].text = \"%s sword\" % SwordDefs.display_name(sword.spec.type_id)" "		_ult_types[slot].text = \"\""
 mutate sword-card-name-always-flurry                scripts/sim/sword_defs.gd "			return WARDEN_ULT_NAME" "			return FANG_ULT_NAME"
 mutate sweep-fan-lost                               scripts/presentation/effects_layer.gd "		_add_sweep_wedges(run)
 " ""
@@ -1312,7 +1313,6 @@ mutate pike-dev-button-title                        scripts/sim/run_scenario.gd 
 " ""
 mutate pike-legend-lost                             scripts/hud.gd "	elif run.scenario.encounter == RunScenario.ENCOUNTER_PIKE:" "	elif false:"
 mutate pike-legend-counts-nothing                   scripts/hud.gd "run.cue_count(SimCue.Kind.SKEWER_LAUNCHED), run.cue_count(SimCue.Kind.WALL_SLAM), switch_hint]" "0, 0, switch_hint]"
-mutate skill-shot-tag-lost                          scripts/hud.gd "\"  skill shot\" if SwordDefs.ultimate_is_shot(sword.spec.type_id) else \"\"" "\"\""
 mutate thrust-telegraph-lost                        scripts/presentation/effects_layer.gd "			_draw_thrust_telegraph(sword)
 " "			pass
 "
@@ -1799,7 +1799,7 @@ mutate converge-hud-never-ready                           scripts/hud.gd "	var r
 	_converge_label" "	var ready: bool = run.converge_cooldown_left < 0.0
 	_converge_label"
 mutate converge-hud-bar-inverted                          scripts/hud.gd "CONVERGE_BAR_WIDTH * (1.0 - clampf(run.converge_cooldown_left / SwordDefs.CONVERGE_COOLDOWN, 0.0, 1.0))" "CONVERGE_BAR_WIDTH * clampf(run.converge_cooldown_left / SwordDefs.CONVERGE_COOLDOWN, 0.0, 1.0)"
-mutate converge-hud-hint-forgets-the-click                scripts/hud.gd "   Click: Converge   Q / E / R" "   Q / E / R"
+mutate converge-hud-hint-forgets-the-click                scripts/hud.gd "\"Click: Converge   Q / E / R" "\"Q / E / R"
 mutate ranges-drawn-for-the-dead                          scripts/presentation/effects_layer.gd "	if _run.show_ranges and not _run.dead:" "	if _run.show_ranges:"
 mutate converge-ring-not-drawn                            scripts/presentation/effects_layer.gd "		SimCue.Kind.CONVERGE:
 			_add_ring(cue.position, 60.0, 8.0, 0.35, Color(0.71, 0.86, 1.0, 0.9), 2.0)
@@ -1864,6 +1864,7 @@ mutate armed-chance-husk                       scripts/sim/loot_defs.gd "const A
 mutate armed-chance-runner                     scripts/sim/loot_defs.gd "const ARMED_CHANCE_RUNNER: float = 0.12" "const ARMED_CHANCE_RUNNER: float = 0.15"
 mutate armed-chance-spitter                    scripts/sim/loot_defs.gd "const ARMED_CHANCE_SPITTER: float = 0.22" "const ARMED_CHANCE_SPITTER: float = 0.25"
 mutate armed-chance-brute                      scripts/sim/loot_defs.gd "const ARMED_CHANCE_BRUTE: float = 0.75" "const ARMED_CHANCE_BRUTE: float = 0.7"
+mutate armed-chance-scale-lost                 scripts/sim/loot_defs.gd "const ARMED_CHANCE_SCALE: float = 0.5" "const ARMED_CHANCE_SCALE: float = 1.0"
 mutate armed-chance-spitter-as-runner          scripts/sim/loot_defs.gd "			return ARMED_CHANCE_SPITTER" "			return ARMED_CHANCE_RUNNER"
 mutate arming-guarantee-every-wave             scripts/sim/loot_defs.gd "	return wave == 1 and index < FIRST_WAVE_ARMED" "	return index < FIRST_WAVE_ARMED"
 mutate arming-pike-on-second                   scripts/sim/loot_defs.gd "SwordDefs.PIKE if wave == 1 and index == 0 else drop_type_for(drop_draw)" "SwordDefs.PIKE if wave == 1 and index == 1 else drop_type_for(drop_draw)"
@@ -2054,25 +2055,25 @@ mutate pickup-card-ignores-the-hud-search          scripts/hud.gd "	if _covers_n
 mutate pickup-card-label-box-not-text              scripts/hud.gd "		return Rect2(box.position + spare * shift, need)" "		return box"
 mutate pickup-card-label-alignment-lost            scripts/hud.gd "		return Rect2(box.position + spare * shift, need)" "		return Rect2(box.position, need)"
 mutate pickup-card-fallback-ignores-overlap        scripts/hud.gd "		if area < least_area - 0.01 or (absf(area - least_area) <= 0.01 and distance < least_distance):" "		if distance < least_distance:"
-mutate pickup-card-too-narrow-for-its-text         scripts/hud.gd "const PICKUP_CARD_SIZE: Vector2 = Vector2(448.0, 214.0)" "const PICKUP_CARD_SIZE: Vector2 = Vector2(360.0, 214.0)"
+mutate pickup-card-too-narrow-for-its-text         scripts/hud.gd "const PICKUP_CARD_SIZE: Vector2 = Vector2(448.0, 168.0)" "const PICKUP_CARD_SIZE: Vector2 = Vector2(360.0, 168.0)"
 mutate pickup-card-comparison-font-grows          scripts/hud.gd "		compare.add_theme_font_size_override(\"font_size\", 14)" "		compare.add_theme_font_size_override(\"font_size\", 17)"
-mutate controls-hint-runs-into-the-buttons          scripts/hud.gd "1 / 2 / 3: swap a drop\\nTab / G: ranges   H: help   P / Esc: pause" "1 / 2 / 3: swap a drop   Tab / G: ranges   H: help   P / Esc: pause   R after death\\nTab / G: ranges   H: help   P / Esc: pause"
+mutate controls-hint-runs-into-the-buttons          scripts/hud.gd "P / Esc: pause\"" "P / Esc: pause   R after death: restart   C: next dev encounter   Touch: drag to move, Dash button   1 / 2 / 3: swap a drop\""
 mutate pickup-card-comparison-lost             scripts/hud.gd "			_pickup_compare[slot].text = PickupCard.compare_to(spec, slot, equipped)
 " ""
 mutate pickup-card-name-colour-lost            scripts/hud.gd "	_pickup_lines[0].modulate = tint
 " ""
 mutate pickup-card-border-colour-lost          scripts/hud.gd "	_pickup_style.border_color = tint
 " ""
-mutate pickup-card-element-colour-lost         scripts/hud.gd "	_pickup_lines[3].modulate = PlaceholderSwordVisual.ELEMENT_COLORS.get(spec.element, Color.WHITE)
+mutate pickup-card-element-colour-lost         scripts/hud.gd "	_pickup_lines[2].modulate = PlaceholderSwordVisual.ELEMENT_COLORS.get(spec.element, Color.WHITE).lerp(Color.WHITE, 0.4)
 " ""
 mutate slot-card-rarity-tag-on-common          scripts/hud.gd "SwordDefs.RARITY_NAMES[sword.spec.rarity].to_upper() if sword.spec.rarity > 0 else \"\"" "SwordDefs.RARITY_NAMES[sword.spec.rarity].to_upper()"
 mutate slot-card-rarity-tag-lost               scripts/hud.gd "SwordDefs.RARITY_NAMES[sword.spec.rarity].to_upper() if sword.spec.rarity > 0 else \"\"" "\"\""
-mutate slot-card-key-line-off-by-one           scripts/hud.gd "\"key %d swaps this sword\" % (slot + 1)" "\"key %d swaps this sword\" % slot"
 mutate slot-card-border-colour                 scripts/hud.gd "border_color = rarity_tint.darkened(0.3) if sword.spec.rarity == 0 else rarity_tint" "border_color = rarity_tint"
 mutate slot-card-flash-lost                    scripts/hud.gd "Color(tint, 0.72), 0.12 + 0.35 * sword.flash)" "Color(tint, 0.72), 0.12)"
 mutate card-hint-text                          scripts/pickup_card.gd "const HINT: String = \"press 1 / 2 / 3 to swap\"" "const HINT: String = \"press 1 / 2 / 3\""
 mutate card-speed-not-inverted                 scripts/pickup_card.gd "1.0 / SwordDefs.cooldown_of(spec), SwordDefs.range_of(spec)]" "SwordDefs.cooldown_of(spec), SwordDefs.range_of(spec)]"
 mutate card-skill-shot-note-lost               scripts/pickup_card.gd "\"  (skill shot)\" if SwordDefs.ultimate_is_shot(spec.type_id) else \"\"" "\"\""
+mutate pickup-card-keeps-the-descriptions      scripts/pickup_card.gd "return [title(spec), stats(spec), ultimate_line(spec), HINT]" "return [title(spec), SwordDefs.blurb(spec.type_id), stats(spec), ultimate_line(spec)]"
 mutate card-recharge-ignores-rarity            scripts/pickup_card.gd "SwordDefs.ultimate_recharge_of(spec)]" "SwordDefs.ultimate_cooldown(spec.type_id)]"
 mutate card-element-line-lost                  scripts/pickup_card.gd "found.append(SwordDefs.ELEMENT_TAGS.get(spec.element, String(spec.element).to_upper()))" "found.append(String(spec.element).to_upper())"
 mutate card-compare-reversed                   scripts/pickup_card.gd "SwordDefs.damage_of(spec) - SwordDefs.damage_of(equipped)," "SwordDefs.damage_of(equipped) - SwordDefs.damage_of(spec),"
@@ -2515,8 +2516,9 @@ mutate actor-visual-moves-the-run                   scripts/presentation/texture
 	if get_parent() is Main and moving and (get_parent() as Main).run.tick == 200:
 		(get_parent() as Main).run.position.x += 1.0
 	_facing = facing"
-mutate sets-default-is-textured                     scripts/presentation/visual_sets.gd "const DEFAULT: String = PLACEHOLDER" "const DEFAULT: String = TEXTURED"
+mutate sets-default-is-textured                     scripts/presentation/visual_sets.gd "const DEFAULT: String = SPRITES" "const DEFAULT: String = TEXTURED"
 mutate sets-name-case-sensitive                     scripts/presentation/visual_sets.gd "	var id: String = requested.strip_edges().to_lower()" "	var id: String = requested"
+mutate arena-map-too-small                      scripts/arena_floor.gd "const MAP_ORIGIN: Vector2 = Vector2(-720.0, -720.0)" "const MAP_ORIGIN: Vector2 = Vector2(-192.0, -192.0)"
 mutate sets-unknown-set-kept                        scripts/presentation/visual_sets.gd "	return id if _SCENES.has(id) else DEFAULT" "	return id if _SCENES.has(id) or not requested.is_empty() else DEFAULT"
 mutate sets-actor-not-swapped                       scripts/presentation/visual_sets.gd "	main.actor_visual = load(scene_path(id, \"actor\")) as PackedScene" "	pass"
 mutate sets-sword-not-swapped                       scripts/presentation/visual_sets.gd "	main.sword_visual = load(scene_path(id, \"sword\")) as PackedScene" "	pass"

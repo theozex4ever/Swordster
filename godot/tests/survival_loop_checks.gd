@@ -152,13 +152,15 @@ func _check_movement_and_camera() -> void:
 	_steps(east, 720)
 	var east_ref: Dictionary = movement["east_wall"]
 	_ok("east wall clamps the player like the prototype", _near(east.position.x, float(east_ref["player_x"]), POSITION_TOL))
-	_ok("camera stops 140 px past the east wall", _near(east.camera.x, float(east_ref["cam_x"]), POSITION_TOL), str(east.camera))
+	# the prototype's camera stopped 140 px past the wall; this one keeps following the player (within its lookahead)
+	var lead: float = GameRun.PLAYER_SPEED * GameRun.CAMERA_LOOKAHEAD + 1.0
+	_ok("at the east wall the camera keeps following the player instead of stopping where the prototype's did", east.camera.x > float(east_ref["cam_x"]) + 100.0 and absf(east.camera.x - east.position.x) <= lead, str(east.camera))
 	var corner: GameRun = GameRun.new(_plain())
 	corner.apply(GameCommand.move_axis(Vector2(-1.0, -1.0)))
 	_steps(corner, 720)
 	var corner_ref: Dictionary = movement["north_west_wall"]
 	_ok("north-west corner clamps the player", _near_v(corner.position, _arr_vec(corner_ref["player"]), POSITION_TOL))
-	_ok("north-west camera clamp matches", _near_v(corner.camera, _arr_vec(corner_ref["cam"]), POSITION_TOL), str(corner.camera))
+	_ok("in the north-west corner the camera stays on the player, past where the prototype's stopped", corner.camera.distance_to(corner.position) <= lead * sqrt(2.0) and corner.camera.x < _arr_vec(corner_ref["cam"]).x - 100.0 and corner.camera.y < _arr_vec(corner_ref["cam"]).y - 100.0, str(corner.camera))
 
 	var release: GameRun = GameRun.new(_plain())
 	release.apply(GameCommand.move_axis(Vector2.RIGHT))

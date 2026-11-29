@@ -21,6 +21,12 @@ static func lines(spec: SwordSpec) -> Array[String]:
 	return found
 
 
+## The trimmed card the HUD shows: the name, the three numbers, the ultimate and the keys. The type's blurb and the
+## element's description are left out (the name already says the element), so the card stays small over the fight.
+static func compact_lines(spec: SwordSpec) -> Array[String]:
+	return [title(spec), stats(spec), ultimate_line(spec), HINT]
+
+
 static func title(spec: SwordSpec) -> String:
 	return SwordDefs.full_name(spec)
 

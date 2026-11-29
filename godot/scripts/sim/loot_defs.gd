@@ -46,6 +46,10 @@ const RARE_BASE: float = 0.16
 const RARE_PER_WAVE: float = 0.04
 const BRUTE_RARITY_BONUS: float = 0.15
 
+## The prototype's per-kind arming chances, then this port's tuning: every chance is multiplied by ARMED_CHANCE_SCALE
+## so fewer swords drop and clutter the arena (the first wave's two guaranteed drops are kept). 0.5 is a power of
+## two, so a draw scaled by it meets a scaled chance exactly where it met the prototype's.
+const ARMED_CHANCE_SCALE: float = 0.5
 const ARMED_CHANCE_HUSK: float = 0.2
 const ARMED_CHANCE_RUNNER: float = 0.12
 const ARMED_CHANCE_SPITTER: float = 0.22
@@ -54,6 +58,11 @@ const ARMED_CHANCE_BRUTE: float = 0.75
 
 ## The chance that an enemy of a kind spawns armed (outside the first wave's guaranteed two).
 static func armed_chance(kind: StringName) -> float:
+	return prototype_armed_chance(kind) * ARMED_CHANCE_SCALE
+
+
+## The prototype's chance for a kind, before ARMED_CHANCE_SCALE.
+static func prototype_armed_chance(kind: StringName) -> float:
 	match kind:
 		EnemyDefs.RUNNER:
 			return ARMED_CHANCE_RUNNER

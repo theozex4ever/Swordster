@@ -21,6 +21,7 @@ func _ready() -> void:
 	add_child(_ground)
 	_effects.z_index = 5
 	_effects.ground = _ground
+	_effects.sword_visuals = _sword_visuals
 	add_child(_effects)
 
 

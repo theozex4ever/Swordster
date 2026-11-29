@@ -18,7 +18,7 @@ const ANGLE_TOL: float = 0.002
 const CENTER: Vector2 = Vector2(1300.0, 900.0)
 const PARKED: float = 99.0
 const SWAP_KEY_CODES: Array[Key] = [KEY_1, KEY_2, KEY_3]
-## How far from its drop the pickup card's centre may be, in view pixels (the card is 448 x 214; the drops legend and the HUD above it can force it
+## How far from its drop the pickup card's centre may be, in view pixels (the card is 448 x 168; the drops legend and the HUD above it can force it
 ## a screen's third away).
 const CARD_NEAR_LIMIT: float = 500.0
 
@@ -264,7 +264,7 @@ func _check_definitions() -> void:
 		weights_ok = weights_ok and LootDefs.DROP_TYPES[i] == StringName((weights[i] as Array)[0]) and _near(LootDefs.DROP_WEIGHTS[i], float((weights[i] as Array)[1]), 1e-9)
 	_ok("armed enemies drop Fang 3, Warden 3, Pike 2.5 and Colossus 1.6 (the prototype's weights, in its order)", weights_ok)
 	var chances: Dictionary = table["armed_chance"]
-	_ok("armed chances: husk 20 %, runner 12 %, spitter 22 %, brute 75 %", ["husk", "runner", "spitter", "brute"].all(func(kind: String) -> bool: return _near(LootDefs.armed_chance(StringName(kind)), float(chances[kind]), 1e-9)))
+	_ok("armed chances: the prototype's husk 20 %, runner 12 %, spitter 22 %, brute 75 %, each halved by the drop tuning", _near(LootDefs.ARMED_CHANCE_SCALE, 0.5, 1e-12) and ["husk", "runner", "spitter", "brute"].all(func(kind: String) -> bool: return _near(LootDefs.prototype_armed_chance(StringName(kind)), float(chances[kind]), 1e-9) and _near(LootDefs.armed_chance(StringName(kind)), float(chances[kind]) * LootDefs.ARMED_CHANCE_SCALE, 1e-9)))
 	_ok("a dropped sword lies %.0f s and is claimed within %.0f px" % [LootDefs.PICKUP_LIFE, LootDefs.PICKUP_REACH], _near(LootDefs.PICKUP_LIFE, float((table["pickup"] as Dictionary)["life"]), 1e-9) and _near(LootDefs.PICKUP_REACH, float((table["swap"] as Dictionary)["reach"]), 1e-9))
 	var hp_ok: bool = true
 	var hp_detail: String = ""
@@ -344,7 +344,8 @@ func _check_arming() -> void:
 	for group: String in ["probes", "first_wave"]:
 		for entry: Variant in arming[group]:
 			var probe: Dictionary = entry as Dictionary
-			var got: SwordSpec = LootDefs.armed_from_draws(StringName(probe["kind"]), int(probe["wave"]), int(probe["index"]), float(probe["arm_roll"]), float(probe["drop_draw"]), float(probe["rarity_roll"]), int(probe["element_index"]))
+			# the arm roll is scaled with the chances (exactly, by a power of two), so each probe sits on the same side of its edge
+			var got: SwordSpec = LootDefs.armed_from_draws(StringName(probe["kind"]), int(probe["wave"]), int(probe["index"]), float(probe["arm_roll"]) * LootDefs.ARMED_CHANCE_SCALE, float(probe["drop_draw"]), float(probe["rarity_roll"]), int(probe["element_index"]))
 			var expected: Variant = probe["armed"]
 			var matches: bool = (got == null) if expected == null else (got != null and _same(got, expected as Array))
 			if not matches:
@@ -371,8 +372,8 @@ func _check_arming() -> void:
 		if brute != null:
 			armed_brutes += 1
 			mythic_brutes += 1 if brute.rarity == 2 else 0
-	_ok("rolled from the gameplay stream a husk arms about 20 %% of the time (%.3f) and a brute about 75 %% (%.3f)" % [float(armed_husks) / float(samples), float(armed_brutes) / float(samples)],
-		_near(float(armed_husks) / float(samples), 0.2, 0.03) and _near(float(armed_brutes) / float(samples), 0.75, 0.03))
+	_ok("rolled from the gameplay stream a husk arms about 10 %% of the time (%.3f) and a brute about 37.5 %% (%.3f)" % [float(armed_husks) / float(samples), float(armed_brutes) / float(samples)],
+		_near(float(armed_husks) / float(samples), 0.1, 0.02) and _near(float(armed_brutes) / float(samples), 0.375, 0.03))
 	_ok("a wave-3 brute's sword is Mythic about 14 %% of the time (0.08 + 0.15 x 0.5 = 0.135; %.3f)" % [float(mythic_brutes) / float(armed_brutes)], _near(float(mythic_brutes) / float(armed_brutes), 0.135, 0.03))
 	var types: Dictionary = {}
 	var element_counts: Dictionary = {}
@@ -477,7 +478,7 @@ func _check_armed_waves() -> void:
 		while kind_run.director.wave == 0 and kind_run.tick < 400:
 			kind_run.step()
 		armed_by_kind[kind] = kind_run.director.queue_armed.filter(func(spec: SwordSpec) -> bool: return spec != null).size()
-	_ok("a wave of 60 brutes arms about 45 of them and one of 60 husks about 14 (%s), each by its own kind's chance" % [armed_by_kind], int(armed_by_kind[EnemyDefs.BRUTE]) >= 38 and int(armed_by_kind[EnemyDefs.HUSK]) <= 26 and int(armed_by_kind[EnemyDefs.HUSK]) >= 6)
+	_ok("a wave of 60 brutes arms about 23 of them and one of 60 husks about 7 (%s), each by its own kind's chance" % [armed_by_kind], int(armed_by_kind[EnemyDefs.BRUTE]) >= 15 and int(armed_by_kind[EnemyDefs.BRUTE]) <= 32 and int(armed_by_kind[EnemyDefs.HUSK]) <= 14 and int(armed_by_kind[EnemyDefs.HUSK]) >= 2)
 	_ok("every sword queued for the wave reaches an enemy of its own kind (%d queued armed, %d standing armed or dead, all with 1.35 x health: %s)" % [expected_armed, armed_enemies.size(), hp_ok], expected_armed >= 2 and armed_enemies.size() >= 1 and hp_ok and travel.director.queue.is_empty())
 
 
@@ -1138,6 +1139,7 @@ func _check_fight() -> void:
 # --------------------------------------------------------------- the Main scene
 func _main_with(scenario: RunScenario, sword_scene: String = "") -> Main:
 	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	main.sword_visual = load("res://scenes/placeholder_sword.tscn") as PackedScene
 	main.scenario = scenario
 	if not sword_scene.is_empty():
 		main.sword_visual = load(sword_scene)
@@ -1173,7 +1175,7 @@ func _check_main_scene() -> void:
 	var effects: EffectsLayer = presenter._effects
 	_tick_main(main, 3)
 	await _tree.process_frame
-	_ok("with nothing lying about the card is hidden and every sword card says which key swaps it", not hud.pickup_card_visible() and [0, 1, 2].all(func(slot: int) -> bool: return hud._ult_slots[slot].text == "key %d swaps this sword" % (slot + 1)) and presenter.pickup_visual_count() == 0)
+	_ok("with nothing lying about the card is hidden and the sword cards carry no swap-key line (the pickup card names the keys)", not hud.pickup_card_visible() and [0, 1, 2].all(func(slot: int) -> bool: return hud._ult_slots[slot].text.is_empty() and not hud._ult_slots[slot].visible) and presenter.pickup_visual_count() == 0)
 	_ok("Common swords show no rarity tag and the grey border (tags: '%s' '%s' '%s')" % [hud._ult_rarities[0].text, hud._ult_rarities[1].text, hud._ult_rarities[2].text], hud._ult_rarities[0].text == "" and hud._ult_rarities[1].text == "" and hud._ult_rarities[2].text == "")
 	main._input(_key(KEY_1))
 	_ok("pressing 1 with nothing in reach refuses: a refusal cue, nothing changes, and a refusal is shown", run.cue_count(SimCue.Kind.SWAP_REFUSED) == 1 and _specs_of(run) == _default_specs() and effects._texts.any(func(text: Dictionary) -> bool: return String(text["text"]) == "no sword within reach"))
@@ -1187,12 +1189,12 @@ func _check_main_scene() -> void:
 	await _tree.process_frame
 	var spec: SwordSpec = mythic.spec
 	var shown: Array[String] = hud.pickup_card_lines()
-	var reference_card: Array[String] = PickupCard.lines(spec)
-	_ok("a Mythic Frost Pike drop in reach shows its card: %s" % [shown], hud.pickup_card_visible() and shown == reference_card and shown[0] == "Mythic Frost Pike" and shown[5] == "press 1 / 2 / 3 to swap")
+	var reference_card: Array[String] = PickupCard.compact_lines(spec)
+	_ok("a Mythic Frost Pike drop in reach shows its card: %s" % [shown], hud.pickup_card_visible() and shown == reference_card and shown.size() == 4 and shown[0] == "Mythic Frost Pike" and shown[1] == PickupCard.stats(spec) and shown[2] == PickupCard.ultimate_line(spec) and shown[3] == "press 1 / 2 / 3 to swap")
 	var compare: Array[String] = hud.pickup_card_comparisons()
 	_ok("the card compares it with each equipped sword: %s" % [compare], compare == ["1  Common Venom Fang   DMG +35   SPD -2.3/s   RNG +307", "2  Common Frost Warden   DMG +25   SPD -0.2/s   RNG +237", "3  Common Ember Colossus   DMG -8   SPD +0.5/s   RNG +152"])
 	_ok("a drop out of reach (300 px away) has no card, only the nearest in reach does", hud.pickup_card_lines()[0] == "Mythic Frost Pike" and presenter.pickup_visual_count() == 3)
-	_ok("the card's name is in the Mythic colour and its element line in the element's (%s / %s)" % [hud._pickup_lines[0].modulate, hud._pickup_lines[3].modulate], hud._pickup_lines[0].modulate.is_equal_approx(SwordDefs.RARITY_COLORS[2]) and hud._pickup_lines[3].modulate.is_equal_approx(PlaceholderSwordVisual.ELEMENT_COLORS[&"ice"]) and hud._pickup_style.border_color.is_equal_approx(SwordDefs.RARITY_COLORS[2]))
+	_ok("the card's name is in the Mythic colour and its ultimate line tinted by the element (%s / %s)" % [hud._pickup_lines[0].modulate, hud._pickup_lines[2].modulate], hud._pickup_lines[0].modulate.is_equal_approx(SwordDefs.RARITY_COLORS[2]) and hud._pickup_lines[2].modulate.is_equal_approx(PlaceholderSwordVisual.ELEMENT_COLORS[&"ice"].lerp(Color.WHITE, 0.4)) and hud._pickup_style.border_color.is_equal_approx(SwordDefs.RARITY_COLORS[2]))
 	var view: Rect2 = main.get_viewport().get_visible_rect()
 	_ok("the card lies inside the view (%s in %s) and clear of the sword cards" % [hud.pickup_card_rect(), view], view.grow(0.5).encloses(hud.pickup_card_rect()) and [0, 1, 2].all(func(slot: int) -> bool: return not hud.pickup_card_rect().intersects(hud._ult_cards[slot].get_global_rect())))
 	_ok("both drops are drawn: a pickup visual for each, the ground ring and glows, and a pillar of light for the Mythic and the Rare (drawn %s)" % [effects.draw_counts], effects.draw_counts.get(&"pickup_ring", 0) > 0 and effects.draw_counts.get(&"pickup_glow_rarity", 0) > 0 and effects.draw_counts.get(&"pickup_glow_element", 0) > 0 and effects.draw_counts.get(&"pickup_beam", 0) >= 12 and effects.draw_counts.get(&"pickup_beam", 0) % 6 == 0)
@@ -1392,6 +1394,11 @@ func _check_card_clearance() -> void:
 					places.append({"world": Vector2(x, y), "label": "player at (%.0f, %.0f)" % [x, y]})
 			for fraction: Vector2 in [Vector2(0.0, 0.0), Vector2(0.5, 0.0), Vector2(1.0, 0.0), Vector2(0.0, 0.5), Vector2(0.5, 0.5), Vector2(1.0, 0.5), Vector2(0.0, 1.0), Vector2(0.5, 1.0), Vector2(1.0, 1.0), Vector2(0.25, 0.1), Vector2(0.75, 0.1), Vector2(0.1, 0.3)]:
 				places.append({"screen": Vector2(2.0, 2.0) + fraction * (view.size - Vector2(4.0, 4.0)), "label": "drop at the view's (%.2f, %.2f)" % [fraction.x, fraction.y]})
+			# a drop whose ideal card spot (40 px right, the card's height + 40 px up) starts on the Converge bar's right end, past
+			# its label's text, so only the bar itself is in the way
+			var past_label: float = Hud.occupied_rect(hud._converge_label).end.x + Hud.PICKUP_CARD_GAP + 1.0
+			var on_bar: Vector2 = Vector2(minf(past_label, Hud.CONVERGE_LABEL_X + Hud.CONVERGE_BAR_WIDTH - 4.0) - 40.0, Hud.DASH_BAR_Y + Hud.PICKUP_CARD_SIZE.y + 40.0)
+			places.append({"screen": on_bar, "label": "drop at %s, its card ideally on the Converge bar" % [on_bar]})
 			for place: Dictionary in places:
 				run.pickups.clear()
 				var drop_screen: Vector2
@@ -1426,7 +1433,7 @@ func _check_card_clearance() -> void:
 				var ideal: Vector2 = (drop_screen + Vector2(40.0, -Hud.PICKUP_CARD_SIZE.y - 40.0)).clamp(margin, (view.size - Hud.PICKUP_CARD_SIZE - margin).max(margin))
 				if not card.position.is_equal_approx(ideal):
 					moved += 1
-	_ok("the card lies inside the view in all %d cases (3 HUD states x 6 window sizes x 37 places; %d outside: %s)" % [cases, outside.size(), outside.slice(0, 2)], outside.is_empty() and cases == 3 * 6 * 37)
+	_ok("the card lies inside the view in all %d cases (3 HUD states x 6 window sizes x 38 places; %d outside: %s)" % [cases, outside.size(), outside.slice(0, 2)], outside.is_empty() and cases == 3 * 6 * 38)
 	_ok("and covers no live HUD element in any of them: the health value and bar, the Converge and dash readouts, the Pause, Restart, Dev, Shove and Dash buttons, the hint and build lines, the wave line, the legend, the audio prompt and the sword cards (%d covered: %s)" % [covering.size(), covering.slice(0, 2)], covering.is_empty())
 	_ok("each walk found at least 15 live elements, so nothing was skipped by mistake (fewest %d)" % fewest_elements, fewest_elements >= 15)
 	_ok("and never hides the dropped sword it describes (%d cards over their drop: %s)" % [on_drop.size(), on_drop.slice(0, 2)], on_drop.is_empty())
@@ -1485,8 +1492,8 @@ func _check_hud() -> void:
 			counted += 1
 			if not visible_rect.grow(0.5).encloses(control.get_global_rect()):
 				outside.append("%s %s" % [control.name, control.get_global_rect()])
-	_ok("the three slot cards with their rarity tags and swap-key lines (%d controls) are inside the %s view in a 1084x720 window: %s" % [counted, visible_rect.size, outside], outside.is_empty())
-	_ok("the cards read MYTHIC / RARE / (blank for Common) and each names its swap key (%s %s %s)" % [hud._ult_rarities[0].text, hud._ult_rarities[1].text, hud._ult_rarities[2].text], hud._ult_rarities[0].text == "MYTHIC" and hud._ult_rarities[1].text == "RARE" and hud._ult_rarities[2].text == "" and hud._ult_slots[1].text == "key 2 swaps this sword")
+	_ok("the three slot cards with their rarity tags (%d controls) are inside the %s view in a 1084x720 window: %s" % [counted, visible_rect.size, outside], outside.is_empty())
+	_ok("the cards read MYTHIC / RARE / (blank for Common) and carry no swap-key line (%s %s %s)" % [hud._ult_rarities[0].text, hud._ult_rarities[1].text, hud._ult_rarities[2].text], hud._ult_rarities[0].text == "MYTHIC" and hud._ult_rarities[1].text == "RARE" and hud._ult_rarities[2].text == "" and hud._ult_slots[1].text.is_empty())
 	var card: Rect2 = hud.pickup_card_rect()
 	var slot_one: Rect2 = hud._ult_cards[0].get_global_rect()
 	_ok("a pickup in reach shows its card inside the view (%s) and clear of the three sword cards (%s)" % [card, slot_one], hud.pickup_card_visible() and visible_rect.grow(0.5).encloses(card) and not card.intersects(slot_one) and not card.intersects(hud._ult_cards[2].get_global_rect()))

@@ -6,7 +6,7 @@ extends CanvasLayer
 ## dev-encounter button, the crowd fixture's Shove button and the encounter
 ## legend, audio-unlock prompt, pause overlay and the touch joystick indicator. It
 ## reports button presses by signal and owns no gameplay state: everything it
-## shows is read from the run each tick. Each sword card also names its slot's swap key and the sword's rarity;
+## shows is read from the run each tick. Each sword card also names the sword's rarity;
 ## when a dropped sword lies within reach a card beside it describes it (`PickupCard`) and compares it with the three
 ## equipped swords, and says which keys claim it. A running chain of three or more shows as the prototype's large `x7` at the top right,
 ## fading toward grey with the window that is left to extend it; H shows the help overlay (which fades out of its own accord) and the
@@ -93,7 +93,9 @@ const CONVERGE_BAR_WIDTH: float = 150.0
 const DASH_BAR_WIDTH: float = 120.0
 ## The cooldown bars sit under their labels (which are 26 px tall from y 118); the encounter legend below them.
 const DASH_BAR_Y: float = 146.0
-const ULT_CARD_SIZE: Vector2 = Vector2(190.0, 108.0)
+const ULT_CARD_SIZE: Vector2 = Vector2(190.0, 86.0)
+## The always-on controls hint (the rest of the keys are in the help overlay).
+const HINT_TEXT: String = "Click: Converge   Q / E / R: ultimates   Tab / G: ranges   H: help   P / Esc: pause"
 ## The chain counter sits under the Pause / Restart / Dev buttons, right-aligned this far from the view's right edge.
 const CHAIN_RIGHT_MARGIN: float = 28.0
 const CHAIN_TOP: float = 116.0
@@ -112,7 +114,7 @@ const HELP_TOP: float = 248.0
 const HELP_LINE_HEIGHT: float = 22.0
 ## Wide enough for the longest comparison line ("1  Common Venom Colossus   DMG -26   SPD +0.3/s   RNG +100" needs 430 px at the
 ## card's 14 px font from the 12 px margin: `DropsSwapsChecks._check_card_text_bounds` measures all 36 swords, so a longer name fails it).
-const PICKUP_CARD_SIZE: Vector2 = Vector2(448.0, 214.0)
+const PICKUP_CARD_SIZE: Vector2 = Vector2(448.0, 168.0)
 const PICKUP_CARD_MARGIN: float = 10.0
 ## The clear space the card keeps around every other HUD element, and around the dropped sword it describes.
 const PICKUP_CARD_GAP: float = 6.0
@@ -128,9 +130,14 @@ func _ready() -> void:
 
 	_build_label = _make_label(root, "Build %s (%s)" % [BuildInfo.BUILD_ID, BuildInfo.SOURCE_COMMIT.substr(0, 9)])
 	_build_label.position = Vector2(16.0, 12.0)
+	_build_label.add_theme_font_size_override("font_size", 12)
+	_build_label.modulate = Color(1.0, 1.0, 1.0, 0.45)
 
-	_hint_label = _make_label(root, "WASD / arrows: move   Space / Shift: dash   Click: Converge   Q / E / R: ultimates at the cursor   1 / 2 / 3: swap a drop\nTab / G: ranges   H: help   P / Esc: pause   R after death: restart   C: next dev encounter   Touch: drag to move, Dash button")
+	# One short line: the full list of keys is the help overlay's (H), which also shows at the start of a run.
+	_hint_label = _make_label(root, HINT_TEXT)
 	_hint_label.position = Vector2(16.0, 40.0)
+	_hint_label.add_theme_font_size_override("font_size", 15)
+	_hint_label.modulate = Color(0.78, 0.78, 0.86, 0.8)
 
 	_hp_back = _make_rect(root, Color(0.0, 0.0, 0.0, 0.55))
 	_hp_back.position = Vector2(16.0, 92.0)
@@ -321,15 +328,17 @@ func _make_ultimate_card(parent: Control, slot: int) -> void:
 	rarity_label.size = Vector2(ULT_CARD_SIZE.x - 112.0, 20.0)
 	rarity_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	rarity_label.add_theme_font_size_override("font_size", 14)
+	# The swap-key line is kept (blank) for layout checks; the pickup card says which keys swap.
 	var slot_label: Label = _make_label(card, "")
-	slot_label.position = Vector2(8.0, 76.0)
+	slot_label.position = Vector2(8.0, 58.0)
 	slot_label.size = Vector2(ULT_CARD_SIZE.x - 16.0, 18.0)
 	slot_label.add_theme_font_size_override("font_size", 13)
+	slot_label.visible = false
 	var attack_track: ColorRect = _make_rect(card, Color(0.16, 0.14, 0.21))
-	attack_track.position = Vector2(8.0, 98.0)
+	attack_track.position = Vector2(8.0, 76.0)
 	attack_track.size = Vector2(ULT_CARD_SIZE.x - 16.0, 4.0)
 	var attack_bar: ColorRect = _make_rect(card, Color.WHITE)
-	attack_bar.position = Vector2(8.0, 98.0)
+	attack_bar.position = Vector2(8.0, 76.0)
 	attack_bar.size = Vector2(0.0, 4.0)
 	_attack_bars.append(attack_bar)
 	_ult_rarities.append(rarity_label)
@@ -358,8 +367,9 @@ func _make_pickup_card(parent: Control) -> void:
 	_pickup_card.add_theme_stylebox_override("panel", _pickup_style)
 	_pickup_card.visible = false
 	parent.add_child(_pickup_card)
-	var rows: Array[Vector2] = [Vector2(12.0, 8.0), Vector2(12.0, 34.0), Vector2(12.0, 54.0), Vector2(12.0, 76.0), Vector2(12.0, 96.0), Vector2(12.0, 184.0)]
-	var sizes: Array[int] = [22, 14, 16, 14, 15, 18]
+	# name, numbers, ultimate, keys (`PickupCard.compact_lines`); the comparisons sit between the ultimate and the keys
+	var rows: Array[Vector2] = [Vector2(12.0, 8.0), Vector2(12.0, 36.0), Vector2(12.0, 58.0), Vector2(12.0, 140.0)]
+	var sizes: Array[int] = [22, 16, 15, 15]
 	for i: int in rows.size():
 		var line: Label = _make_label(_pickup_card, "")
 		line.position = rows[i]
@@ -367,7 +377,7 @@ func _make_pickup_card(parent: Control) -> void:
 		_pickup_lines.append(line)
 	for slot: int in ULT_KEYS.size():
 		var compare: Label = _make_label(_pickup_card, "")
-		compare.position = Vector2(12.0, 122.0 + float(slot) * 20.0)
+		compare.position = Vector2(12.0, 82.0 + float(slot) * 19.0)
 		compare.add_theme_font_size_override("font_size", 14)
 		_pickup_compare.append(compare)
 
@@ -409,15 +419,13 @@ func _show_pickup(run: GameRun) -> void:
 	_pickup_style.border_color = tint
 	var view: Vector2 = get_viewport().get_visible_rect().size
 	_pickup_card.position = _pickup_card_spot(near.position - run.camera + view * 0.5, view)
-	var texts: Array[String] = PickupCard.lines(spec)
+	var texts: Array[String] = PickupCard.compact_lines(spec)
 	for i: int in texts.size():
 		_pickup_lines[i].text = texts[i]
 	_pickup_lines[0].modulate = tint
-	_pickup_lines[1].modulate = Color(0.63, 0.63, 0.71)
-	_pickup_lines[2].modulate = Color(0.86, 0.86, 0.92)
-	_pickup_lines[3].modulate = PlaceholderSwordVisual.ELEMENT_COLORS.get(spec.element, Color.WHITE)
-	_pickup_lines[4].modulate = Color(0.86, 0.84, 0.94)
-	_pickup_lines[5].modulate = Color.WHITE
+	_pickup_lines[1].modulate = Color(0.86, 0.86, 0.92)
+	_pickup_lines[2].modulate = PlaceholderSwordVisual.ELEMENT_COLORS.get(spec.element, Color.WHITE).lerp(Color.WHITE, 0.4)
+	_pickup_lines[3].modulate = Color(1.0, 1.0, 1.0, 0.7)
 	for slot: int in _pickup_compare.size():
 		_pickup_compare[slot].visible = slot < run.swords.size()
 		if slot < run.swords.size():
@@ -641,7 +649,7 @@ func _show_ultimates(run: GameRun) -> void:
 		_ult_status[slot].modulate = tint if ready or active else Color(0.62, 0.6, 0.7)
 		_ult_elements[slot].text = String(sword.spec.element).to_upper()
 		_ult_elements[slot].modulate = tint
-		_ult_types[slot].text = "%s sword%s" % [SwordDefs.display_name(sword.spec.type_id), "  skill shot" if SwordDefs.ultimate_is_shot(sword.spec.type_id) else ""]
+		_ult_types[slot].text = "%s sword" % SwordDefs.display_name(sword.spec.type_id)
 		_ult_types[slot].modulate = Color(0.78, 0.78, 0.86) if ready or active else Color(0.55, 0.53, 0.62)
 		_ult_badges[slot].color = tint if ready or active else Color(0.13, 0.12, 0.18)
 		_ult_bars[slot].color = tint
@@ -652,8 +660,6 @@ func _show_ultimates(run: GameRun) -> void:
 		var rarity_tint: Color = SwordDefs.RARITY_COLORS[sword.spec.rarity]
 		_ult_rarities[slot].text = SwordDefs.RARITY_NAMES[sword.spec.rarity].to_upper() if sword.spec.rarity > 0 else ""
 		_ult_rarities[slot].modulate = rarity_tint
-		_ult_slots[slot].text = "key %d swaps this sword" % (slot + 1)
-		_ult_slots[slot].modulate = Color(0.55, 0.53, 0.64)
 		(_ult_borders[slot].get_theme_stylebox("panel") as StyleBoxFlat).border_color = rarity_tint.darkened(0.3) if sword.spec.rarity == 0 else rarity_tint
 		# A freshly swapped-in sword's card flashes in its element's colour, easing out as the sword's own flash does.
 		_ult_backs[slot].color = Color(0.07, 0.06, 0.1, 0.72).lerp(Color(tint, 0.72), 0.12 + 0.35 * sword.flash)
