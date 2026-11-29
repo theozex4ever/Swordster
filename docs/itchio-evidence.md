@@ -1,9 +1,30 @@
-# itch.io delivery evidence (issue #6)
+# itch.io delivery evidence (issues #6 and #7)
 
-Blank record for the real-device checks in [`itchio-setup.md`](itchio-setup.md). **Nothing in
-this file has been verified.** Every result starts as `UNVERIFIED`. Only the maintainer, who runs
-the checks, changes a result, and only for something they personally observed. A target that is
+Record for the real-device checks in [`itchio-setup.md`](itchio-setup.md) and the publication and
+rollback checks in [`itchio-publish.md`](itchio-publish.md). Only the maintainer, who runs the
+checks, changes a result, and only for something they personally observed. A target that is
 unavailable stays `UNVERIFIED`; do not mark it `PASS` or `N/A`.
+
+## Owner acceptance of #6 (2026-11-29)
+
+The owner reported that all checks, and all features of the earlier tested Web artifact
+`Swordster-20261116-121017-92c0c6f19-web`, were OK, with no blockers. That artifact is build
+`20261116-121017-92c0c6f19`, source commit prefix `92c0c6f19`. On that report the owner accepted
+the first manual upload/check gate (#6).
+
+- This is **owner-reported, aggregate** acceptance, not an agent-run test. The owner did not supply
+  device and browser versions, timings, sizes, warnings or per-row results, so those fields below
+  stay `_not recorded_` / `UNVERIFIED`. Do not fill them in from this report.
+- It covers that build only. The newest build (weapon sprites, base map) is not accepted; the owner
+  will upload it and retest it (#22). The release, performance and soak evidence is #22. The
+  publication and rollback evidence is #7 (last section of this file).
+- Testers need a **basic itch.io account**. This owner decision replaces the original
+  anonymous/no-login requirement. Browser play and the free Windows download stay required, with
+  no payment. The page's exact visibility/access configuration was not supplied.
+
+The per-target tables below are the #6 template. They describe the arena-only slice of that time
+(see the dated note in `itchio-setup.md`, "Required interaction procedures"). Copy them for a
+retest rather than editing the #6 record.
 
 Result values: `UNVERIFIED` (default) · `PASS` · `FAIL` (describe it under Notes and in
 "Delivery blockers"). Free-text fields start as `_not recorded_`.
@@ -23,21 +44,22 @@ still `UNVERIFIED` (not run, or the target was unavailable) keeps that target's 
 
 | Field | Value |
 |---|---|
-| Build id (`<BUILD_ID>`) | _not recorded_ |
-| Source commit (full, from `BUILD-INFO.json`) | _not recorded_ |
-| `-dirty` in the build id? (must be no) | _not recorded_ |
-| Page URL (`<PAGE_URL>`) | _not recorded_ |
+| Build id (`<BUILD_ID>`) | `20261116-121017-92c0c6f19` (owner-reported) |
+| Source commit (full, from `BUILD-INFO.json`) | _not recorded_ (owner supplied the prefix `92c0c6f19`) |
+| `-dirty` in the build id? (must be no) | no (the ID carries no `-dirty`) |
+| Page URL (`<PAGE_URL>`) | _kept out of this repository_ |
 | Windows ZIP uploaded: name and bytes | _not recorded_ |
-| Web ZIP uploaded: name and bytes | _not recorded_ |
+| Web ZIP uploaded: name and bytes | name `Swordster-20261116-121017-92c0c6f19-web` (owner-reported); bytes _not recorded_ |
 | Web ZIP contents verified against the pair's `SHA256SUMS` (`0 problems`)? | UNVERIFIED |
 | Both uploads come from the same `dist/<BUILD_ID>/`? | UNVERIFIED |
-| Date(s) tested / by | _not recorded_ |
+| Date(s) tested / by | _not recorded_ (owner reported the result on 2026-11-29) |
 
 ## Summary
 
 | Target | Overall |
 |---|---|
-| Page settings and signed-out access | UNVERIFIED |
+| Owner-reported aggregate acceptance (all checks and features OK, no blockers) | ACCEPTED by the owner, 2026-11-29; no per-row record |
+| Page settings and tester access (basic itch.io account) | UNVERIFIED |
 | Windows 10 x86_64 (no Python/Godot) | UNVERIFIED |
 | Windows 11 x86_64 (no Python/Godot) | UNVERIFIED |
 | Desktop Chrome | UNVERIFIED |
@@ -45,20 +67,20 @@ still `UNVERIFIED` (not run, or the target was unavailable) keeps that target's 
 | Android Chrome (physical device) | UNVERIFIED |
 | Mobile Friendly enabled and re-checked on Android | UNVERIFIED |
 
-## Page settings and signed-out access
+## Page settings and tester access
 
-Checked in a window with no itch.io login.
+Checked signed in with a basic itch.io tester account (not the creator account). These rows
+replace the original signed-out rows, which were superseded on 2026-11-29.
 
 | Check | Result | Notes |
 |---|---|---|
 | Kind of project is HTML | UNVERIFIED | |
 | Pricing is No payments | UNVERIFIED | |
-| Visibility is Public with Unlisted in search & browse | UNVERIFIED | |
-| Project removed from creator profile (profile viewed signed out) | UNVERIFIED | |
-| Page not found by searching its title (signed out; say when) | UNVERIFIED | |
-| Page opens and game launches with no login prompt | UNVERIFIED | |
+| Visibility/access configuration (write down what is set; not supplied so far) | UNVERIFIED | |
+| If unlisted: project not on the creator profile and not found by searching its title (say when) | UNVERIFIED | |
+| Page opens and game launches for the basic tester account | UNVERIFIED | |
 | Page opens and game launches with no payment/donation prompt | UNVERIFIED | |
-| Windows file downloads with no login prompt | UNVERIFIED | |
+| Windows file downloads for the basic tester account | UNVERIFIED | |
 | Windows file downloads with no payment/donation prompt | UNVERIFIED | |
 | Page offers both browser play and the Windows download | UNVERIFIED | |
 | Web upload is the one marked playable; Windows upload is a platform download | UNVERIFIED | |
@@ -84,7 +106,7 @@ Checked in a window with no itch.io login.
 | D1 Focus loss with a key held (`Alt+Tab`/click away, key released while away): pauses, no stuck movement, resumes only by `Resume`/`P`/`Esc`; also key still held on return, and paused-then-away | UNVERIFIED |
 | D2 Window resize and maximise/restore (idle, while moving, while paused): arena scales, buttons visible and working, no stuck movement | UNVERIFIED |
 | D3 Mouse: `Pause`/`Resume`/`Restart` clicks work; clicks and drags in the arena move nothing | UNVERIFIED |
-| Signed-out download from the page | UNVERIFIED |
+| Download from the page with the basic tester account | UNVERIFIED |
 | Notes | |
 
 Fullscreen (`D4`) is not applicable on Windows: the game has no fullscreen control or key in this
@@ -111,7 +133,7 @@ build, say so in Notes and test it.
 | D1 Focus loss with a key held (`Alt+Tab`/click away, key released while away): pauses, no stuck movement, resumes only by `Resume`/`P`/`Esc`; also key still held on return, and paused-then-away | UNVERIFIED |
 | D2 Window resize and maximise/restore (idle, while moving, while paused): arena scales, buttons visible and working, no stuck movement | UNVERIFIED |
 | D3 Mouse: `Pause`/`Resume`/`Restart` clicks work; clicks and drags in the arena move nothing | UNVERIFIED |
-| Signed-out download from the page | UNVERIFIED |
+| Download from the page with the basic tester account | UNVERIFIED |
 | Notes | |
 
 Fullscreen (`D4`) is not applicable on Windows: the game has no fullscreen control or key in this
@@ -139,7 +161,7 @@ build, say so in Notes and test it.
 | D2 Browser window narrow/wide, zoom and DevTools open/close (game viewport size before and after, or "did not change"): arena scales, buttons visible and working, no stuck movement | UNVERIFIED |
 | D3 Mouse: `Pause`/`Resume`/`Restart` clicks work; clicks and drags in the arena move nothing | UNVERIFIED |
 | D4 Fullscreen via the itch.io Fullscreen Button (or "button not offered"): label and buttons visible, keys and buttons work in and after fullscreen | UNVERIFIED |
-| Signed-out access, no login/payment prompt | UNVERIFIED |
+| Access with the basic tester account, no payment prompt | UNVERIFIED |
 | Notes | |
 
 ## Desktop Firefox
@@ -163,7 +185,7 @@ build, say so in Notes and test it.
 | D2 Browser window narrow/wide, zoom and DevTools open/close (game viewport size before and after, or "did not change"): arena scales, buttons visible and working, no stuck movement | UNVERIFIED |
 | D3 Mouse: `Pause`/`Resume`/`Restart` clicks work; clicks and drags in the arena move nothing | UNVERIFIED |
 | D4 Fullscreen via the itch.io Fullscreen Button (or "button not offered"): label and buttons visible, keys and buttons work in and after fullscreen | UNVERIFIED |
-| Signed-out access, no login/payment prompt | UNVERIFIED |
+| Access with the basic tester account, no payment prompt | UNVERIFIED |
 | Notes | |
 
 ## Android Chrome, physical device
@@ -197,7 +219,7 @@ Record the run with Mobile Friendly off first, then again after enabling it.
 | A8 Background mid-drag (Home/app switch, 5 s): returns paused, no stuck movement, resumes only via `Resume` | UNVERIFIED | UNVERIFIED |
 | A9 Screen lock and Chrome tab switch mid-drag: same expectations as A8 | UNVERIFIED | UNVERIFIED |
 | A10 Fullscreen (itch.io button when off; forced fullscreen launch when on): label/buttons visible, touch works in and after fullscreen, or "not offered" | UNVERIFIED | UNVERIFIED |
-| Signed-out access, no login/payment prompt | UNVERIFIED | UNVERIFIED |
+| Access with the basic tester account, no payment prompt | UNVERIFIED | UNVERIFIED |
 | Notes | | |
 
 The touch controls added by issue #20 (buttons, arena-tap Converge, large Resume / Restart, safe areas, fullscreen button) have their own
@@ -207,12 +229,33 @@ record those results in this table's notes or a copy of it.
 ## Delivery blockers
 
 List anything that stops a tester from playing or downloading (asset errors, wrong or mismatched
-build id, a login/payment prompt, a Windows warning that blocks launch, no sound after unlock,
+build id, a payment prompt (or a login prompt for a signed-in tester), a Windows warning that blocks launch, no sound after unlock,
 unusable touch layout, stuck movement or a stuck stick ring after backgrounding, rotating, focus
 loss or a cancelled touch, a touch that begins on a button moving the player, missing Windows
-download on the HTML page). Each must be resolved before
-combat-port work continues; copy them to issue #6.
+download on the HTML page). Copy them to the issue under test.
 
 | Blocker | Target | Status |
 |---|---|---|
-| _none recorded_ | | |
+| _none recorded_ (owner reported no blockers for `20261116-121017-92c0c6f19`, 2026-11-29) | | |
+
+## Publication and rollback (#7)
+
+Hosted evidence for the explicit publish workflow ([`itchio-publish.md`](itchio-publish.md)).
+**Nothing here has been run yet.** The offline tests (`tools/godot/test_publish.py`) are not
+evidence for these rows. Use a basic itch.io tester account and the real page, not CI artifact
+downloads. Copy the block for each rehearsal.
+
+| Field | Value |
+|---|---|
+| One-time setup done (environment `itch-io`, secret, `ITCH_TARGET`, `web` marked playable, old manual uploads removed) | UNVERIFIED |
+| Known-good pair retained: build ID, draft release tag, retain run URL | _not recorded_ |
+| Publish run URL, build ID, exit code | _not recorded_ |
+| Both channels confirmed in the job summary (`web`, `windows`) | UNVERIFIED |
+| Browser play, cold client: build label matches, no payment prompt | UNVERIFIED |
+| Browser play, cached client: build label matches | UNVERIFIED |
+| Windows download: file names and `BUILD-INFO.json` match, no payment prompt | UNVERIFIED |
+| Rollback run URL, exit code; both channels confirmed at the known-good build | UNVERIFIED |
+| After rollback, cold and cached clients show the known-good build | UNVERIFIED |
+| One-channel update rehearsal (only `web` pushed by hand, page mixed, then `rollback`): both channels back at known-good | UNVERIFIED |
+| Date(s) / by | _not recorded_ |
+| Notes | |

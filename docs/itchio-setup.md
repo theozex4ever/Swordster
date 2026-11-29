@@ -1,14 +1,23 @@
 # Sharing a Swordster build on itch.io (manual setup and device checks)
 
-Procedure for the maintainer to put one build on one unlisted itch.io page (browser play plus a
-free Windows download) and to collect real-device evidence. It covers issue
+Procedure for the maintainer to put one build on one itch.io page (browser play plus a free
+Windows download) and to collect real-device evidence. It covers issue
 [#6](https://github.com/theozex4ever/Swordster/issues/6) of the Godot port
-([#4](https://github.com/theozex4ever/Swordster/issues/4)). **Nothing here has been done yet:**
-no page exists, nothing was uploaded and no device has run a build. Record results in
-[`itchio-evidence.md`](itchio-evidence.md); every result there starts as `UNVERIFIED`.
+([#4](https://github.com/theozex4ever/Swordster/issues/4)). Record results in
+[`itchio-evidence.md`](itchio-evidence.md).
 
-This is the manual, first-time path through the itch.io website. Automated publication
-(butler/CI), retention and rollback belong to issue #7 and are not described here.
+**Status (2026-11-29).** The page exists. Build `20261116-121017-92c0c6f19` was uploaded by hand
+with this procedure. The owner accepted #6 for it: they reported that all checks, and all features
+of the tested Web artifact, were OK, with no blockers. That acceptance is owner-reported and
+aggregate; the per-row results were not supplied (see the evidence file). Since that decision,
+**testers need a basic itch.io account**. This replaces the anonymous, signed-out access first
+planned here. Browser play and the free Windows download stay required, with no payment. The newest
+build (weapon sprites, base map) has not been accepted yet. The owner will upload and retest it
+(#22).
+
+This is the manual path through the itch.io website. Later updates normally go through the
+explicit publish workflow, which handles promotion, retention and rollback:
+[`itchio-publish.md`](itchio-publish.md) (#7).
 
 Placeholders used below: `<ITCH_USERNAME>`, `<PROJECT_SLUG>`, `<PAGE_URL>` (the page's address
 once it exists), `<BUILD_ID>`. They are never real values in this repo.
@@ -26,8 +35,9 @@ once it exists), `<BUILD_ID>`. They are never real values in this repo.
   - a **physical Android phone** with **Chrome**.
   A target you cannot test stays `UNVERIFIED` in the evidence record. A VM is not the same as
   "another machine": if you use one, label it as a VM.
-- A second browser session with no itch.io login (private window, or a browser profile that is
-  signed out) for the signed-out checks.
+- A **basic itch.io tester account**: not the creator account, and with no purchases on this
+  project. Use it in a separate browser profile or private window for the tester access checks.
+  (Superseded 2026-11-29: this replaces the original signed-out session.)
 
 ## 2. Build and package
 
@@ -103,7 +113,7 @@ settings; the right-hand column says where itch.io's own documentation states it
 |---|---|---|
 | Kind of project | **HTML** ("HTML Game" in the Kind Of Game list) | html5 |
 | Pricing | **No payments** (all payments off, all files freely downloadable) | pricing |
-| Visibility & access | **Public**, with **Unlisted in search & browse** ticked | access-control |
+| Visibility & access | **Public**, with **Unlisted in search & browse** ticked (the original plan; the page's actual access configuration is not recorded here) | access-control |
 | Creator profile | remove this project from your profile via the **profile theme editor** | access-control (see flag A) |
 | Title / URL | your choice; the URL slug is generated from the title (`<PROJECT_SLUG>`) | getting-started |
 
@@ -140,21 +150,20 @@ desktop embed setting. With it off, a mobile viewer sees a warning that the game
 can still start it. That is why the first Android run happens with it off, and the page is
 re-tested on the phone after turning it on.
 
-## 5. Confirm anonymous access
+## 5. Confirm tester access (basic itch.io account)
 
-In a signed-out private window (nothing signed in to itch.io):
+Testers need a basic itch.io account (owner decision, 2026-11-29). That decision replaced the
+anonymous, signed-out checks this section first described. Signed in with the basic tester
+account (section 1):
 
 1. Open `<PAGE_URL>`. The game page loads and the game starts after you click the launch/play
-   control, with **no login prompt and no payment/donation prompt**.
-2. The Windows file downloads directly: no login, no payment or donation prompt (no-payments
-   pricing is documented as "freely downloadable"; free downloads create no download key, so an
-   account should not be needed, but itch.io does not say "anonymous" in so many words, so this
-   check is the evidence).
-3. Open `https://<ITCH_USERNAME>.itch.io` while signed out: the project is not listed on the
-   profile.
-4. Search itch.io for the page's title while signed out: it does not appear in search or browse.
-   (A just-changed setting may take a short while to be reflected; note when you checked.)
-5. Record each result in the "Signed-out access" section of the evidence file.
+   control, with **no payment or donation prompt**.
+2. The Windows file downloads with **no payment or donation prompt**.
+3. Only if the page is configured as unlisted: open `https://<ITCH_USERNAME>.itch.io` and search
+   itch.io for the page's title. The project should not be listed on the profile, and should not
+   appear in search or browse. (A setting you have just changed may take a short while to show;
+   note when you checked.)
+4. Record each result in the "Page settings and tester access" section of the evidence file.
 
 ## 6. Device checks
 
@@ -162,25 +171,12 @@ Run these on every target in the evidence file, using the itch.io page (the Wind
 downloaded from the page, not copied over from the build machine). Use the same `<BUILD_ID>`
 everywhere.
 
-### What the game shows (this slice of the port)
+### What the game shows
 
-- A small arena: dark grid floor inside a purple border. A placeholder shape is the player; the
-  camera follows it.
-- **Top-left:** `Build <BUILD_ID> (<first 9 chars of the commit>)`, below it the hint
-  `WASD / arrows: move   P / Esc: pause   R: restart` and `Touch: drag on the left half to move`.
-- **Top-right:** `Pause` and `Restart` buttons (`Pause` becomes `Resume` while paused).
-- **Bottom-centre:** `Click or tap to enable sound` until the first key press, mouse click or touch.
-- **Paused:** big `PAUSED` text (`Press P / Esc or tap Resume`).
-- There is no combat, enemies or dash yet. Controls: W A S D or arrow keys move; P or Esc
-  pause/resume; R restart. Touch: drag in the left part of the screen (about the left 55%, below
-  the top strip) to move with a floating ring stick, and use the on-screen buttons.
-- Losing focus (switching tab/window/app) pauses automatically and releases input; resuming is
-  always explicit.
-- The mouse only clicks the on-screen buttons (and counts as the first input for sound unlock).
-  Mouse drags do **not** move the player in this slice (`emulate_touch_from_mouse` is off).
-- The game has **no fullscreen control** of its own. Fullscreen only exists through the itch.io
-  page's Fullscreen Button (section 4) and, on a phone with Mobile Friendly on, itch.io's forced
-  fullscreen launch.
+The build label at the top left reads `Build <BUILD_ID> (<first 9 chars of the commit>)`. For the
+current controls and HUD, see [`godot/README.md`](../godot/README.md#controls). For touch, see the
+[Android touch reference](reference/android-touch.md). This document no longer repeats them: the
+arena-only slice it first described (no combat, mouse clicks moving nothing) is out of date.
 
 ### Checks to record
 
@@ -198,23 +194,29 @@ everywhere.
 
 - **Windows 10 / Windows 11 (separate machines, no Python or Godot):** confirm and record how you
   checked that neither is installed (for example `py --version`, `python --version` and
-  `where godot` in a command prompt report not found). Download the Windows ZIP from the signed-out
-  page, extract it with "Extract All..." (the game needs `Swordster.exe` and `Swordster.pck`
+  `where godot` in a command prompt report not found). Download the Windows ZIP from the page with
+  the basic tester account, extract it with "Extract All..." (the game needs `Swordster.exe` and `Swordster.pck`
   together), run the exe, then do the checks above. Optional integrity check:
   `Get-FileHash -Algorithm SHA256 .\Swordster.exe` in PowerShell against the matching line in the
   extracted `SHA256SUMS`. (Do not compare itch.io's download byte-for-byte with the original ZIP:
   verify contents.) Also required: the desktop procedures D1–D4 below.
-- **Desktop Chrome, desktop Firefox:** open `<PAGE_URL>` signed out, run the checks, including
+- **Desktop Chrome, desktop Firefox:** open `<PAGE_URL>` signed in with the basic tester account, run the checks, including
   the DevTools network check. Record the exact versions (Help → About). Also required: the
   desktop procedures D1–D4 below.
 - **Android Chrome (physical phone):** open `<PAGE_URL>` in Chrome itself (not an in-app browser)
-  signed out. First run with Mobile Friendly off and note the warning, if any; run the checks;
+  signed in with the basic tester account. First run with Mobile Friendly off and note the warning, if any; run the checks;
   then enable Mobile Friendly in the itch.io editor, reload on the phone and re-run them. Record
   both outcomes. The interaction procedures in "Required interaction procedures" (A1–A10) are
   **required** on this target, not optional, and are recorded for both the Mobile Friendly off and
   the on run.
 
 ### Required interaction procedures
+
+> **Dated, 2026-11-09: written for #6's arena-only slice.** The owner accepted #6 on 2026-11-29.
+> Some of the expected results below describe that slice and no longer match the current game:
+> mouse clicks now Converge, touch has on-screen buttons, and there is combat. For a later build,
+> take expectations from the current controls documents named above. The release device matrix is
+> #22.
 
 The device matrix in the parent spec (issue [#4](https://github.com/theozex4ever/Swordster/issues/4),
 "Required device matrix") also requires: keyboard/mouse input, simultaneous touch actions,
@@ -359,12 +361,12 @@ Friendly on after enabling it.
    rows (checks and the interaction procedures above) are recorded; until then its summary stays
    `UNVERIFIED`.
 2. Any failure (asset 403/404, wrong build id, blocked download, SmartScreen that stops testers,
-   a payment/login prompt, no sound after unlock, an unusable Android layout, a missing Windows
+   a payment prompt (or a login prompt for a signed-in tester), no sound after unlock, an unusable Android layout, a missing Windows
    download on the HTML page, stuck movement after backgrounding, rotating or a cancelled touch,
    or a touch that begins on a button moving the player) is a delivery blocker: note it in the
    evidence file and on issue #6, and fix it before combat-port work (the downstream issues) continues.
-3. Issue #6 can only be closed with this evidence from real devices; the PR that adds these two
-   documents does not close it.
+3. Issue #6 was closed on the owner's reported acceptance of build `20261116-121017-92c0c6f19`
+   (2026-11-29). The full release matrix, performance and soak evidence remain in #22.
 
 ## 8. Sources and what is not confirmed
 
@@ -391,7 +393,8 @@ see; where it differs from this document, trust the dashboard and update this fi
   cannot show both Play and a Windows download, that is a delivery blocker (section 7).
 - **C. Where "No payments" sits on the edit page.** The pricing page names the option; the
   getting-started page separately mentions payment settings under User settings → Seller settings.
-- **D. Anonymous Windows download** (see section 5, step 2) and whether an `index.html` inside a
+- **D. Anonymous Windows download** (superseded 2026-11-29: testers use a basic itch.io account,
+  section 5) and whether an `index.html` inside a
   sub-folder of the ZIP would also work; this procedure avoids the question by putting it at the
   root.
 - **E. New-account upload limit.** getting-started says new accounts have an upload size limit

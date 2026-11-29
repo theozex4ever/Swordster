@@ -27,6 +27,8 @@ Confirmed during the port interview:
   the creator profile.
 - Tester access uses an unlisted link without login. Anyone with the link can
   access or forward it; confidential access is not required.
+  _Superseded 2026-11-29 by the owner: testers need a basic itch.io account.
+  Browser play and the free Windows download stay required, with no payment._
 - Performance targets are steady 60 FPS on Windows/desktop browsers and 30 FPS
   on Android Chrome, measured on named reference devices against a repeatable
   demanding combat workload. Define devices and workload before benchmarking;
@@ -57,6 +59,9 @@ build pair by build ID and uploads both; it must not rebuild a moving branch.
 Keep a known-good pair for rollback by re-upload. The two channel updates are
 not atomic: verify both build IDs after publishing, and restore both if one fails.
 Require signed-out browser play/download checks and a publish/rollback rehearsal.
+(Since 2026-11-29, these checks use a basic itch.io tester account instead of a
+signed-out session. The publish workflow and its operator procedure are
+[itchio-publish.md](itchio-publish.md).)
 CI artifacts alone are not tester links because their downloads can require login.
 See [hosting research](godot-hosting-research.md) for official sources and limits.
 The creator account and project slug are not established. No hosting account or
