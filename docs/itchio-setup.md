@@ -11,9 +11,10 @@ with this procedure. The owner accepted #6 for it: they reported that all checks
 of the tested Web artifact, were OK, with no blockers. That acceptance is owner-reported and
 aggregate; the per-row results were not supplied (see the evidence file). Since that decision,
 **testers need a basic itch.io account**. This replaces the anonymous, signed-out access first
-planned here. Browser play and the free Windows download stay required, with no payment. The newest
-build (weapon sprites, base map) has not been accepted yet. The owner will upload and retest it
-(#22).
+planned here. Browser play and the free Windows download stay required, with no payment. The newer
+build `20261130-035047-bea811bc9` (weapon sprites, base map) replaced it on the page on
+2026-11-29 by the same manual procedure, and the owner accepted that retest, again owner-reported
+and aggregate (see the evidence file). The rest of #22's release evidence is still open.
 
 This is the manual path through the itch.io website. Later updates normally go through the
 explicit publish workflow, which handles promotion, retention and rollback:
