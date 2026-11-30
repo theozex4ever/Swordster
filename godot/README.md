@@ -291,7 +291,9 @@ a warning are in the ZIP).
 To share a pair on itch.io (browser play plus Windows download) and record device
 results, follow [`docs/itchio-setup.md`](../docs/itchio-setup.md) and fill in
 [`docs/itchio-evidence.md`](../docs/itchio-evidence.md). The Web folder is not itch.io's
-upload format: that procedure includes the command that makes the Web ZIP.
+upload format: that procedure includes the command that makes the Web ZIP. Promoting a
+CI-retained pair to the page, keeping a known-good pair and rolling back is a separate,
+manually started workflow: [`docs/itchio-publish.md`](../docs/itchio-publish.md).
 
 ### Environment overrides
 
@@ -387,13 +389,18 @@ reports as an annotation (see *Exit codes*). The job also fails if the produced
 - **Retention:** artifacts are kept **90 days** (the GitHub maximum), then
   deleted (re-running a run builds again, with a new build ID, and replaces that
   run's artifact); an expired build ID can only be rebuilt, which yields a new ID.
-  Anything that must outlive that (a known-good rollback pair) has to be
-  re-published or copied elsewhere before it expires. Failed runs upload only
+  A known-good rollback pair that must outlive that is kept by the publish
+  workflow's `retain` action, as a draft release ([`docs/itchio-publish.md`](../docs/itchio-publish.md)),
+  which must happen before the artifact expires. Failed runs upload only
   their step logs (`build-logs-<run-id>-<attempt>`, 7 days).
 - **Not a tester channel:** the workflow has `contents: read` only, no secrets,
   and no itch.io credentials, and it never publishes. Downloading a CI artifact
   needs a GitHub login with access to the repository, so these are not tester
-  links; publication to testers is a separate, explicit step.
+  links; publication to testers is a separate, explicit step:
+  `.github/workflows/publish-itch.yml`, started by hand from `main`, takes a
+  successful run's artifact by build ID and never rebuilds
+  ([`docs/itchio-publish.md`](../docs/itchio-publish.md); offline tests:
+  `python3 tools/godot/test_publish.py`, run by hand like `test-build-failures.sh`).
 
 ## Checks
 

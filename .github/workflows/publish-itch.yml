@@ -1,0 +1,86 @@
+name: Publish to itch.io
+
+# Explicit, operator-started publication of a pair that the Build workflow already
+# produced and retained (issue #7). It never runs on push, pull request or a schedule,
+# and it never builds: it takes the artifact swordster-<build-id> of a successful Build
+# run of this repository, checks its provenance and contents, and pushes both channels.
+# Procedure, one-time setup and exit codes: docs/itchio-publish.md.
+#
+#   publish   push the CI pair <build_id> to the web and windows channels; if either push
+#             fails (a failed push may still have landed), re-push the known-good pair to both
+#   rollback  re-push the retained known-good pair (newest, or <build_id>) to both channels
+#   retain    keep the CI pair <build_id> as a known-good pair in a draft release, so it
+#             outlives the 90-day artifact (never pushes anything)
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "publish, rollback or retain (see docs/itchio-publish.md)"
+        type: choice
+        options: [publish, rollback, retain]
+        required: true
+      build_id:
+        description: "Build ID, e.g. 20261129-160926-5c8fe6752 (publish/retain: required; rollback: optional)"
+        type: string
+        required: false
+      allow_no_known_good:
+        description: "publish only: allow a publication while no known-good pair is retained"
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  # One publication at a time; a second one waits rather than racing the first.
+  group: publish-itch
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    # Holds the BUTLER_API_KEY secret and the ITCH_TARGET variable (user/game). Created and
+    # protected by the repository owner; see "One-time setup" in docs/itchio-publish.md.
+    environment: itch-io
+    permissions:
+      actions: read     # find and download Build artifacts
+      contents: write   # list, create and fill the draft releases that hold known-good pairs
+    steps:
+      - name: Refuse anything but main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::run this workflow from main (got $GITHUB_REF): only reviewed tooling may publish"
+          exit 2
+
+      - name: Check out the publication tooling (main)
+        uses: actions/checkout@v7 # v7.0.1; the major tag is the pin
+        with:
+          persist-credentials: false
+
+      - name: Install the pinned butler
+        if: inputs.action != 'retain'
+        run: python3 -I tools/godot/publish.py install-butler "$RUNNER_TEMP/butler"
+
+      - name: Run ${{ inputs.action }}
+        env:
+          # Inputs reach the script as environment variables, never as interpolated shell.
+          ACTION: ${{ inputs.action }}
+          BUILD_ID: ${{ inputs.build_id }}
+          ALLOW_NO_KNOWN_GOOD: ${{ inputs.allow_no_known_good }}
+          GITHUB_TOKEN: ${{ github.token }}
+          BUTLER_API_KEY: ${{ inputs.action != 'retain' && secrets.BUTLER_API_KEY || '' }}
+          ITCH_TARGET: ${{ vars.ITCH_TARGET }}
+          BUTLER: ${{ runner.temp }}/butler/butler
+          SWORDSTER_PUBLISH_WORK: ${{ runner.temp }}/publish
+        run: |
+          args=("$ACTION")
+          [[ -z "$BUILD_ID" ]] || args+=("$BUILD_ID")
+          if [[ "$ACTION" == publish && "$ALLOW_NO_KNOWN_GOOD" == true ]]; then args+=(--allow-no-known-good); fi
+          set +e
+          python3 -I tools/godot/publish.py "${args[@]}"
+          rc=$?
+          set -e
+          if ((rc != 0)); then
+            echo "::error title=publish.py $ACTION failed::exit code $rc (20 config/credentials/GitHub, 21 pair rejected, 23 a push failed: known-good restored, 24 a push failed, channels may differ: act by hand, 25 versions not confirmed)"
+          fi
+          exit "$rc"

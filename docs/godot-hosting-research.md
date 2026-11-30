@@ -1,5 +1,11 @@
 # Godot playtest hosting research
 
+> **Dated research, 2026-11-08; partly superseded.** The itch.io page now exists. The first
+> manual upload was accepted by the owner on 2026-11-29. Testers now need a basic itch.io account;
+> that owner decision replaces the anonymous/no-login access assumed below. Publication and
+> rollback are implemented as described in [itchio-publish.md](itchio-publish.md). Where the
+> two differ, that document is current. The rest is kept as the research record.
+
 Verified 2026-11-08 against official documentation. Scope: Godot 4 single-thread Compatibility Web build plus standalone Windows ZIP; desktop Chrome/Firefox and Android Chrome; no Safari/iOS requirement. Anyone may access/forward the link; confidentiality is unnecessary. CI builds automatically, but publication requires an explicit action. No accounts, repository visibility, entitlements, or deployment permissions were assumed or changed; no hosted build was tested.
 
 ## Recommendation

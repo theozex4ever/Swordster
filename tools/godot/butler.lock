@@ -1,0 +1,12 @@
+# Pinned butler (itch.io's upload tool) for .github/workflows/publish-itch.yml.
+# Read by tools/godot/publish.py install-butler; plain KEY=VALUE lines.
+#
+# itch.io documents only the LATEST broth URL for CI (https://itch.io/docs/butler/installing.html)
+# and publishes no checksums, so the archive is pinned by the SHA-256 of the bytes it served
+# when this pin was recorded (2026-11-29) and by the version `butler version` must report.
+# When itch.io releases a new butler, LATEST changes and install-butler fails closed (exit 20)
+# instead of running an unreviewed binary. To move the pin, download the URL, check the new
+# release, and update all three values together in a reviewed change.
+BUTLER_URL=https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default
+BUTLER_ZIP_SHA256=2335971394ef6596f95ded0833e85ee28755e13761716ef4c91d6b11f69162f5
+BUTLER_VERSION=15.32.0
