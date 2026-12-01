@@ -36,10 +36,11 @@ takes a year to build.
 ## 3. Where the game stands today
 
 Facts from `game/main.py` at the time of writing, so proposals can be measured
-against reality:
+against reality. The Godot port matches them except where noted.
 
 - Player: 100 HP, 285 px/s, one dash (0.65 s cooldown, 0.24 s invincibility).
-  **No direct attack.**
+  A dash press during the cooldown is discarded, not queued. **No direct
+  attack.**
 - Sword slots: 3, each holding a spirit sword with a type, an element and a
   rarity.
 - Sword types: Fang (0.30 s cooldown, 7 damage, 175 range), Warden
@@ -47,14 +48,20 @@ against reality:
   118 px area damage).
 - Elements: fire (burn, 3.0 s), poison (4.5 s, up to 6 stacks), ice (chill 2.5 s,
   frozen at 4 stacks for 1.6 s).
-- Rarities: Common / Rare / Mythic, scaling damage ×1.0 / ×1.3 / ×1.75.
+- Rarities: Common / Rare / Mythic, scaling damage ×1.0 / ×1.3 / ×1.75 and
+  attack and ultimate cooldowns ×1.0 / ×0.87 / ×0.74.
 - Converge: click, 2.5 s cooldown, aimed point clamped to 460 px.
-- Ultimates: Q / E / R, cooldowns 9–14 s.
+- Ultimates: Q / E / R, cooldowns 9–14 s at Common. Each sword slot's HUD card
+  already shows its ultimate's recharge bar and seconds left.
 - Waves: `5 + 3w` enemies, health ×`1 + 0.1(w − 1)`, armed enemies ×1.35 health,
-  four enemy types unlocked across waves 2–3, a 3.2 s break between waves.
+  a 3.2 s break between waves. Runners join at wave 2 and spitters at wave 3;
+  brutes appear from wave 2 and their spawn weight keeps growing (`0.6 + 0.25w`),
+  so after wave 3 composition only drifts toward more brutes. No new enemy type
+  or behaviour arrives after wave 3.
 - Progression inside a run: killing an armed enemy drops its sword; swapping is
-  the only way to change your loadout. There is no between-wave choice, no
-  elite, no boss and no meta-progression.
+  the only way to change your loadout. The Godot port halves the chance that an
+  enemy is armed (PR #55), keeping wave 1's two guaranteed armed enemies. There is
+  no between-wave choice, no elite, no boss and no meta-progression.
 
 The loop that exists is already the right loop. What is missing is a **shape**
 (a run that builds), a **spine** (something that tests the player) and a
@@ -72,7 +79,10 @@ The player reads the crowd, spends Converge to break a cluster, saves ultimates
 for a brute or an armed enemy.
 
 **Break (8 s).** The wave clears, the arena goes quiet, three cards are offered,
-one is taken. This is the only place the run's build changes.
+one is taken. This is the only place the run offers a *choice* of upgrade. Swaps
+stay as they are: a sword drop can still be swapped in during a wave, including
+the elite's Mythic drop (S3), so the build is shaped by choices at the break and
+by opportunities during the wave.
 
 **Run (10–12 min).** Waves 1–12 with an elite at 5 and 10, and a final wave at 12
 that uses the elite archetype with two escorts. Death ends the run; the run-end
@@ -86,9 +96,15 @@ importance.
 
 ### S1. Command layer: pin a sword (pillar 1)
 
-**Change.** Holding `1`, `2` or `3` sends that slot's sword to the cursor and
+**Change.** Holding a slot's pin input sends that slot's sword to the cursor and
 keeps it there while held, up to 2 s; releasing returns it to automatic
 targeting. Converge stays the all-at-once finisher on a 2.5 s cooldown.
+
+**Input conflict.** `1`, `2` and `3` already swap a nearby sword drop into that
+slot, and touch has SLOT 1/2/3 buttons for the same thing. Pinning must not
+change what a swap press does. Options are tap-to-swap / hold-to-pin on the same
+key (risk: a pin attempt next to a drop swaps the sword), or separate keys. This
+is decided in the S1 issue, after a paper test with both; see section 12.
 
 **Why.** Today the only direction the player gives is Converge (2.5 s) and three
 ultimates (9–14 s). Between them the player kites and waits. Pinning converts
@@ -144,8 +160,8 @@ telegraphed three-hit pattern, a visible wind-up, and a punish window after the
 third hit. It always drops a Mythic sword. Wave 12 reuses the same archetype
 with two escorts as the run's final test.
 
-**Why.** Health grows 10 % per wave and composition stops changing after wave 3,
-so late waves become sponges rather than threats. A predictable, learnable
+**Why.** Health grows 10 % per wave, and after wave 3 composition only drifts
+toward more brutes, so late waves become sponges rather than threats. A predictable, learnable
 pattern gives ultimates something to be saved for and gives the run a shape.
 
 **Cost.** Medium-high: one new state machine and one new attack pattern, reused
@@ -160,8 +176,9 @@ and the arena position vary; the pattern does not.
 ### S4. Readability pass (pillars 1 and 2)
 
 **Change.** Persistent slot colour on each sword; a faint tether from a pinned
-sword to its target; condition icons only at two or more stacks; the ultimate
-cooldown shown on the slot rather than in a corner.
+sword to its target; condition icons only at two or more stacks; the ultimate's
+readiness shown on the sword itself, so the player need not look away to the
+slot card (which keeps its recharge bar).
 
 **Why.** Three swords, four enemy types, three elements, particles and shake is
 a lot of simultaneous motion. If the player cannot tell which sword is doing
@@ -171,20 +188,29 @@ what, the command layer is invisible.
 
 **Judged by.** Can a player say which sword killed the enemy that just died?
 
+**Risk.** More on-screen markers add to the clutter this pass exists to reduce,
+and PR #55 just trimmed the HUD. Mitigation: each addition replaces or tones
+down something already drawn; nothing is added that a blind tester does not
+use.
+
 ### S5. Dash buffer (pillar 1)
 
-**Change.** A dash press within 0.1 s of the dash becoming available fires on the
-first legal frame and is cleared when it fires. Keep the 0.24 s invincibility
-window; add 0.05 s of post-dash leniency.
+**Change.** A dash press made in the last 0.1 s of the dash cooldown is
+remembered and fires on the first frame the dash is ready; it is cleared when it
+fires. The 0.24 s invincibility window stays as it is.
 
-**Why.** The dash is the only defensive verb. A press during invincibility or
-knockback is currently discarded, which reads as unresponsive rather than
-difficult.
+**Why.** The dash is the only defensive verb. A press during the 0.65 s cooldown
+is currently discarded, so a press a few frames early does nothing, which reads
+as unresponsive rather than difficult.
 
 **Cost.** Low.
 
 **Judged by.** Dash presses per minute and "I pressed dash and nothing happened"
 reports during playtests.
+
+**Risk.** A buffered dash fires after the player has already changed their mind
+and walks them into danger. Mitigation: keep the window at 0.1 s and dash in the
+movement direction at the moment it fires, not at the moment it was pressed.
 
 ### S6. Scale behaviour, not health (pillar 3)
 
@@ -199,6 +225,11 @@ waiting.
 **Cost.** Low to medium, mostly tuning.
 
 **Judged by.** Time-to-kill per enemy type and wave reached, before and after.
+
+**Risk.** Composition pressure is harder to tune than one health number, and
+simultaneous spawns can produce unfair deaths that read as random. Mitigation:
+every spawn keeps its marker telegraph, change one composition rule at a time,
+and compare against the same seeded waves.
 
 ## 6. Content budget for v1
 
@@ -287,6 +318,7 @@ real play.
 | Risk | Likelihood | Response |
 | --- | --- | --- |
 | Command layer overwhelms a small game | Medium | One hold verb only; test at M2 before adding more. |
+| Pin input breaks swapping | Medium | Decide the S1 key scheme with swaps in the same test (section 12). |
 | Card pool grows past the budget | High | Twelve-card ceiling; cards must be modifiers, not content. |
 | Elite pattern trivialised | Medium | Vary escorts and arena pressure, not the pattern. |
 | HP scaling hides a weak difficulty curve | Medium | Measure time-to-kill, not just wave reached. |
@@ -298,10 +330,14 @@ real play.
    personal best? The budget above assumes twelve.
 2. **Meta-progression.** Confirm the deferral in section 7, or name the one
    persistent thing that is allowed.
-3. **Failure cost.** Restart instantly, or a short results screen with the
+3. **Pin input (S1).** Tap-to-swap / hold-to-pin on `1`/`2`/`3`, or separate
+   pin keys? Swaps must keep working either way.
+4. **Failure cost.** Restart instantly, or a short results screen with the
    loadout? Instant restart favours the loop; the screen favours learning.
-4. **Art direction.** The Godot port separates combat from visuals (ADR 0003), so
-   this can wait until M4, but the trailer needs a decision by M5.
+5. **Art direction.** The Godot port separates combat from visuals (ADR 0003),
+   and PR #55 already uses weapon sprites and a tiled arena map as a first pass.
+   The final direction can wait until M4, but the trailer needs a decision by
+   M5.
 
 ## 13. References
 
