@@ -1,6 +1,6 @@
 # Swordster design direction: a small roguelike with one satisfying loop
 
-Status: **draft for review**. This document sets direction and scope. It is not a
+Status: **accepted 2026-12-01**, with the decisions in section 12. This document sets direction and scope. It is not a
 commitment to ship every system below; each system still needs its own issue and
 its own playtest before it is built.
 
@@ -102,9 +102,10 @@ targeting. Converge stays the all-at-once finisher on a 2.5 s cooldown.
 
 **Input conflict.** `1`, `2` and `3` already swap a nearby sword drop into that
 slot, and touch has SLOT 1/2/3 buttons for the same thing. Pinning must not
-change what a swap press does. Options are tap-to-swap / hold-to-pin on the same
-key (risk: a pin attempt next to a drop swaps the sword), or separate keys. This
-is decided in the S1 issue, after a paper test with both; see section 12.
+change what a swap does. Decision (section 12): the same keys, where a short tap
+(released within 0.2 s) swaps as today and a longer hold pins. A hold never
+swaps, so a pin next to a sword drop cannot replace the sword by accident; the
+cost is that a swap lands on release instead of on press.
 
 **Why.** Today the only direction the player gives is Converge (2.5 s) and three
 ultimates (9–14 s). Between them the player kites and waits. Pinning converts
@@ -318,26 +319,32 @@ real play.
 | Risk | Likelihood | Response |
 | --- | --- | --- |
 | Command layer overwhelms a small game | Medium | One hold verb only; test at M2 before adding more. |
-| Pin input breaks swapping | Medium | Decide the S1 key scheme with swaps in the same test (section 12). |
+| Pin input breaks swapping | Medium | Tap swaps, hold pins, a hold never swaps (section 12); test swaps in the S1 playtest. |
 | Card pool grows past the budget | High | Twelve-card ceiling; cards must be modifiers, not content. |
 | Elite pattern trivialised | Medium | Vary escorts and arena pressure, not the pattern. |
 | HP scaling hides a weak difficulty curve | Medium | Measure time-to-kill, not just wave reached. |
 | Design doc becomes a wish list | High | Every system needs an issue, a budget line and a playtest. |
 
-## 12. Open questions for the owner
+## 12. Owner decisions (2026-12-01)
 
-1. **Run end.** Twelve waves and out, or endless with escalating pressure and a
-   personal best? The budget above assumes twelve.
-2. **Meta-progression.** Confirm the deferral in section 7, or name the one
-   persistent thing that is allowed.
-3. **Pin input (S1).** Tap-to-swap / hold-to-pin on `1`/`2`/`3`, or separate
-   pin keys? Swaps must keep working either way.
-4. **Failure cost.** Restart instantly, or a short results screen with the
-   loadout? Instant restart favours the loop; the screen favours learning.
-5. **Art direction.** The Godot port separates combat from visuals (ADR 0003),
-   and PR #55 already uses weapon sprites and a tiled arena map as a first pass.
-   The final direction can wait until M4, but the trailer needs a decision by
-   M5.
+The owner accepted the recommended answer to each open question.
+
+1. **Run end: twelve waves and out.** Clearing wave 12 wins the run. A finite run
+   can be finished, measured against the 10–12 minute target and remembered by
+   its build. An endless mode is deferred until after v1 and needs its own
+   decision.
+2. **Meta-progression: deferred,** as section 7 says. Nothing persists between
+   runs in v1.
+3. **Pin input (S1): tap swaps, hold pins, on `1`/`2`/`3`.** A tap released within
+   0.2 s swaps as today; a longer hold pins and never swaps. On touch, the SLOT
+   buttons behave the same way and a pin aims at the nearest enemy, like STRIKE.
+   The S1 playtest checks that swaps still feel immediate.
+4. **Failure cost: a short results screen with an instant restart.** The run-end
+   screen shows wave reached, kills, best chain and the loadout carried (section
+   4), and one key or tap restarts at once. This keeps the learning without
+   slowing the loop.
+5. **Art direction: keep the PR #55 sprites and arena map as the working look**
+   through M3. Decide the final direction at M4, in time for the trailer at M5.
 
 ## 13. References
 
