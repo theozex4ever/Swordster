@@ -23,6 +23,12 @@ The player's coordinated command directing all three equipped spirit swords
 to strike a chosen point.
 _Avoid_: Ultimate
 
+**Pin**:
+The player's command holding one equipped spirit sword at a chosen point for a short
+time, where it attacks on its own. A sword cannot be pinned during its ultimate, and
+a converge releases every pin.
+_Avoid_: Lock, Hold, Focus
+
 **Ultimate**:
 A manually triggered special attack belonging to a sword type and activated
 through its equipped slot.
