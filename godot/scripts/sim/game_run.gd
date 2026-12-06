@@ -475,19 +475,22 @@ func _slot_release(slot: int, cancelled: bool) -> void:
 
 
 ## Every key held counts its real ticks (hitstop included, pause not); the tick that reaches PinSlot.HOLD_TICKS decides the
-## hold and opens its pin window.
+## hold and opens its pin window (unless the slot is recharging: then it is a hold without a pin window).
 func _count_holds() -> void:
 	for pin: PinSlot in pin_slots:
 		if pin.down and not pin.holding:
 			pin.held_ticks += 1
 			if pin.held_ticks >= PinSlot.HOLD_TICKS:
 				pin.holding = true
-				pin.window_left = PinSlot.PIN_SECONDS
+				# A hold decided while the slot recharges is a plain hold: it never swaps and never pins late (a late start is
+				# only for a hold that outlasts its sword's ultimate).
+				if pin.recharge_left <= 0.0:
+					pin.window_left = PinSlot.PIN_SECONDS
 
 
 ## One tick of the pins (gameplay time), before the swords move: recharges run down, windows run out, and a slot is pinned
-## while its window is open, it is not recharging and its sword's ultimate is not running (a hold that outlasts an ultimate
-## pins late, with the window it has left). A dead player pins nothing.
+## while its window is open and its sword's ultimate is not running (a hold that outlasts an ultimate pins late, with the
+## window it has left; a hold decided during a recharge has no window, see `_count_holds`). A dead player pins nothing.
 func _update_pins(dt: float) -> void:
 	for i: int in pin_slots.size():
 		var pin: PinSlot = pin_slots[i]
@@ -500,7 +503,7 @@ func _update_pins(dt: float) -> void:
 		if dead:
 			pin.end_window()
 			continue
-		if i < swords.size() and pin.window_open() and pin.recharge_left <= 0.0 and swords[i].phase != SwordState.Phase.ULTIMATE:
+		if i < swords.size() and pin.window_open() and swords[i].phase != SwordState.Phase.ULTIMATE:
 			pin.pinned = true
 			pin.started = true
 			pin.point = _pin_point(pin)
@@ -708,7 +711,7 @@ func slam(sword: SwordState, point: Vector2, radius: float, power: float, stacks
 	for enemy: EnemyState in enemies:
 		var offset: Vector2 = enemy.position - point
 		var dist: float = offset.length()
-		if dist < radius + enemy.radius:
+		if dist < radius + enemy.radius and sword.may_hit(enemy):
 			var fall: float = 1.0 - SwordDefs.COLOSSUS_SLAM_FALLOFF * clampf(dist / radius, 0.0, 1.0)
 			hit_enemy(enemy, sword.damage * sword.boost * power * fall, offset, sword.knock * fall, sword, true, stacks)
 			in_area += 1

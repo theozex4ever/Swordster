@@ -30,12 +30,15 @@ page hidden, a finger taken by the system or slid off a button) ends a pin and s
   sword hovers.
 - **What it does there.** The sword moves to the point instead of orbiting the player. Its target search is the sword's normal one, but measured
   **from the point** (`SwordState.acquire(run, from_point)`): it attacks enemies within its own attack range of the point, with its normal cooldown,
-  windup, damage and rarity scaling, and it does not chase targets near the player. During a windup the sword's geometry (the Warden's pivot, the
+  windup, damage and rarity scaling, and it does not chase targets near the player. Its blows obey the same limit: an attack that begins
+  while the sword is pinned damages only enemies within the sword's attack range of the pin point (`SwordState.may_hit`), so a Fang passing a
+  bystander on its way, a Warden's sweep, a Pike's thrust or a Colossus's slam area never hurts one that is out of range of the point. During a windup the sword's geometry (the Warden's pivot, the
   Pike's standoff, the Fang's pull) is taken from the point instead of the player. With nothing in range it hovers at the point.
 - **Limits.** A pin lasts at most **2 s** from the tick the hold is decided. After any pin ends (release, the limit, Converge) that slot cannot pin
   again for **1 s**. Other slots are not held back.
 - **Ultimates.** A sword cannot be pinned while its ultimate runs. The 2 s window runs on regardless, so a hold that is still going when the ultimate
-  ends pins then, with whatever the window has left ("a late start"); a window that ran out entirely inside an ultimate never pins and starts no recharge.
+  ends pins then, with whatever the window has left ("a late start"); a window that ran out entirely inside an ultimate never pins and starts no recharge. A hold that is **decided during the slot's 1 s recharge** is different: it opens no window, so it never pins (not even once the
+  recharge ends); the player must release and press again.
 - **Converge** releases every pin (starting each pinned slot's recharge) and sends all three swords as today. A key still down stays a hold: it never
   swaps and does not pin again. A Converge refused by its cooldown releases nothing.
 - **Swapping.** Swapping into the slot being held is impossible (`SwapResult.HELD`). Other slots swap normally, even while one is pinned.
@@ -65,10 +68,10 @@ page hidden, a finger taken by the system or slid off a button) ends a pin and s
 3. **The touch swap buttons act on the lift, not the landing.** Every other touch button acts on the landing (`button_down`); a Slot button's landing
    only starts the press, because the same finger may be a hold.
 4. **The Slot buttons are labelled `swap/pin`** and lit whenever the slot can pin or a drop is in reach (they used to be lit only for a drop in reach).
-5. **A hold that starts during a recharge pins once it is over** (with the window it has left) rather than being ignored, the same rule as the late
-   start after an ultimate. The window is always 2 s from the decision.
-6. **A sword already winding up or striking when a pin starts finishes that attack first**; the pin governs the next target search and where the sword
-   rests. A sword with a cooldown of zero can still strike something near the player during the 12 ticks before the hold is decided.
+5. **A hold decided during a recharge never pins.** It is a plain hold: no swap, no pin, no window, however long the key stays down. Only the
+   ultimate case has a late start (a hold that outlasts the ultimate pins with the window it has left, as the issue says).
+6. **A sword already winding up or striking when a pin starts finishes that attack first**, unlimited by the pin; the pin governs the next target search, where the sword
+   rests and (for attacks that begin pinned) which enemies the attack may damage. A sword with a cooldown of zero can still strike something near the player during the 12 ticks before the hold is decided.
 
 ## Not covered here
 

@@ -6,9 +6,10 @@ extends RefCounted
 ## reflection (ADR 0003: the tether, the PIN tag and the recharge bar are drawn from it, never the other way round).
 ##
 ## A key goes through: down (a tap if it comes up within HOLD_TICKS) -> held (HOLD_TICKS reached: it will never swap) ->
-## pin window (PIN_SECONDS from the moment the hold is decided) -> up. The sword is actually pinned (`pinned`) while the
-## window runs, the slot is not recharging and the sword's ultimate is not running; the window keeps running through an
-## ultimate, so a hold that outlasts one pins late, with whatever time the window has left.
+## pin window (PIN_SECONDS from the moment the hold is decided, none if the slot is recharging then) -> up. The sword is
+## actually pinned (`pinned`) while the window runs and the sword's ultimate is not running; the window keeps running through
+## an ultimate, so a hold that outlasts one pins late, with whatever time the window has left. A hold decided during the
+## recharge never pins.
 
 ## A key released before this many fixed ticks (0.2 s at 60 Hz) is a tap and swaps; one held this long pins and never swaps.
 ## The count is of real ticks (hitstop included), like the key itself.
@@ -61,8 +62,7 @@ func release() -> void:
 	at_nearest = false
 
 
-## Whether a pin window is running (the hold decided and its time not used up), pinned or waiting for the ultimate or
-## the recharge to be over.
+## Whether a pin window is running (the hold decided and its time not used up), pinned or waiting for the ultimate to be over.
 func window_open() -> bool:
 	return holding and window_left > WINDOW_EPSILON
 

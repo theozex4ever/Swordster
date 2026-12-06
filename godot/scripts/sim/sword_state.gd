@@ -87,6 +87,10 @@ var fall_speed: float = 0.0
 var impact: Vector2 = Vector2.ZERO
 var cataclysm_falling: bool = false
 
+## The attack now underway began while the sword was pinned (issue #61): its hits land only on enemies within the sword's attack
+## range of `pin_origin`, the pin point it was aimed from. An attack already underway when the pin starts is not limited.
+var pin_limited: bool = false
+var pin_origin: Vector2 = Vector2.ZERO
 var damage: float = 0.0
 var cooldown: float = 0.0
 var attack_range: float = 0.0
@@ -157,6 +161,12 @@ static func _in_play(run: GameRun, enemy: EnemyState) -> bool:
 
 ## `acquire`'s default origin: the player.
 const FROM_PLAYER: Vector2 = Vector2(INF, INF)
+
+
+## Whether this sword's current attack may damage `enemy`: always, unless the attack began pinned (issue #61), when only an
+## enemy within the sword's attack range of the pin point is hit (the same test `acquire` uses to pick a target).
+func may_hit(enemy: EnemyState) -> bool:
+	return not pin_limited or (enemy.position - pin_origin).length() < attack_range + enemy.radius
 
 
 ## Nearest enemy within range of the player, or null (prototype `acquire`). A Pike
@@ -294,6 +304,7 @@ func begin_ultimate(run: GameRun, point: Vector2) -> void:
 	phase = Phase.ULTIMATE
 	ultimate_cooldown_left = ultimate_cooldown
 	boost = 1.0
+	pin_limited = false
 	target = null
 	ultimate_victim = null
 	ultimate_point = point
@@ -327,6 +338,7 @@ func begin(new_target: EnemyState, new_aim: Vector2, new_boost: float = 1.0, fas
 	target = new_target
 	aim = new_aim
 	boost = new_boost
+	pin_limited = false
 	phase = Phase.WINDUP
 	timer = windup * (SwordDefs.CONVERGE_WINDUP_FACTOR if fast else 1.0)
 	windup_span = timer
@@ -409,6 +421,9 @@ func update(run: GameRun, dt: float, index: int, count: int) -> void:
 				var found: EnemyState = acquire(run, anchor) if pinned else acquire(run)
 				if found != null:
 					begin(found, found.position)
+					if pinned:
+						pin_limited = true
+						pin_origin = anchor
 		Phase.WINDUP:
 			timer -= dt
 			var to_aim: Vector2 = SimMath.norm(aim - anchor, run.rng, Vector2.RIGHT, true)
@@ -499,7 +514,7 @@ func _update_sweep(run: GameRun, dt: float) -> void:
 		var guard: Vector2 = sweep_pivot + SimMath.polar(sample, length * SwordDefs.WARDEN_GUARD)
 		var tip: Vector2 = sweep_pivot + SimMath.polar(sample, length * SwordDefs.WARDEN_TIP)
 		for enemy: EnemyState in run.enemies:
-			if sweep_hits.has(enemy):
+			if sweep_hits.has(enemy) or not may_hit(enemy):
 				continue
 			if SimMath.seg_dist(enemy.position, guard, tip) < enemy.radius + SwordDefs.WARDEN_HIT_PAD:
 				sweep_hits[enemy] = true
@@ -533,7 +548,7 @@ func _update_thrust(run: GameRun, dt: float) -> void:
 	var tail: Vector2 = previous - dir * length * SwordDefs.PIKE_TAIL_FRACTION
 	var tip: Vector2 = position + dir * length * SwordDefs.PIKE_TIP_FRACTION
 	for enemy: EnemyState in run.enemies:
-		if sweep_hits.has(enemy):
+		if sweep_hits.has(enemy) or not may_hit(enemy):
 			continue
 		if SimMath.seg_dist(enemy.position, tail, tip) < enemy.radius + SwordDefs.PIKE_HIT_PAD:
 			sweep_hits[enemy] = true
@@ -559,7 +574,7 @@ func _update_strike(run: GameRun, dt: float) -> void:
 	angle = atan2(dir.y, dir.x)
 	var tip: Vector2 = position + dir * length * SwordDefs.FANG_TIP_FRACTION
 	for enemy: EnemyState in run.enemies:
-		if SimMath.seg_dist(enemy.position, previous, tip) < enemy.radius + SwordDefs.FANG_HIT_PAD:
+		if may_hit(enemy) and SimMath.seg_dist(enemy.position, previous, tip) < enemy.radius + SwordDefs.FANG_HIT_PAD:
 			run.hit_enemy(enemy, damage * boost, dir, SwordDefs.FANG_KNOCK, self)
 			phase = Phase.RECOVER
 			timer = SwordDefs.FANG_RECOVER_AFTER_HIT

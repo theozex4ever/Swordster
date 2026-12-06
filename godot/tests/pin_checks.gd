@@ -34,6 +34,7 @@ func run_all() -> void:
 	_check_cursor_point()
 	_check_touch_point()
 	_check_attack_range_of_the_point()
+	_check_hits_stay_within_range_of_the_point()
 	_check_hover()
 	_check_limit_and_recharge()
 	_check_ultimate()
@@ -340,6 +341,32 @@ func _check_attack_range_of_the_point() -> void:
 	_ok("its cadence is the normal one: the gap between strikes pinned (%s) matches unpinned (%s) to within a few ticks" % [strike_ticks, plain_ticks], strike_ticks.size() >= 3 and plain_ticks.size() >= 3 and absi((strike_ticks[2] - strike_ticks[1]) - (plain_ticks[2] - plain_ticks[1])) <= 6)
 
 
+## One pinned sword of `type_id` in slot 0 (Common, start cooldown `cooldown`), pinned at `point` after the 12-tick hold, with a target
+## and a bystander placed as offsets from the player. Returns [target HP lost, bystander HP lost] after `ticks` ticks.
+func _bystander_run(type_id: StringName, point: Vector2, target: Vector2, bystander: Vector2, cooldown: float, ticks: int) -> Array[float]:
+	var scenario: RunScenario = _scenario([target, bystander], [cooldown, PARKED, PARKED])
+	var loadout: Array[SwordSpec] = [SwordSpec.make(type_id, 0, &"poison"), scenario.loadout[1], scenario.loadout[2]]
+	scenario.loadout = loadout
+	var run: GameRun = GameRun.new(scenario)
+	_press(run, 0, point)
+	_steps(run, ticks)
+	return [900.0 - run.enemies[0].hp, 900.0 - run.enemies[1].hp]
+
+
+func _check_hits_stay_within_range_of_the_point() -> void:
+	print("pin: a pinned sword's blows land only on enemies within its range of the pin point, whatever its strike passes through")
+	# The reviewer's case: a Common Fang with a 0.2 s start cooldown (so it is ready the tick the pin begins), a pin 400 px east,
+	# an enemy 450 px east (within its 175 px of the point) and a standing bystander 80 px east, over 317 px from the point.
+	var fang: Array[float] = _bystander_run(SwordDefs.FANG, Vector2(400.0, 0.0), Vector2(450.0, 0.0), Vector2(80.0, 0.0), 0.2, 150)
+	_ok("Fang: the enemy near the point is struck (%.0f lost) and the bystander 80 px from the player, in the way, takes nothing (%.0f lost)" % [fang[0], fang[1]], fang[0] > 0.0 and fang[1] == 0.0)
+	var warden: Array[float] = _bystander_run(SwordDefs.WARDEN, Vector2(0.0, -400.0), Vector2(0.0, -640.0), Vector2(0.0, -680.0), 0.2, 200)
+	_ok("Warden: the enemy near the point is swept (%.0f lost), the bystander beyond its %.0f px of the point takes nothing (%.0f lost)" % [warden[0], SwordDefs.WARDEN_RANGE, warden[1]], warden[0] > 0.0 and warden[1] == 0.0)
+	var pike: Array[float] = _bystander_run(SwordDefs.PIKE, Vector2(0.0, -400.0), Vector2(0.0, -790.0), Vector2(0.0, -880.0), 0.2, 200)
+	_ok("Pike: the enemy near the point is skewered (%.0f lost), the bystander in line beyond its %.0f px of the point takes nothing (%.0f lost)" % [pike[0], SwordDefs.PIKE_RANGE, pike[1]], pike[0] > 0.0 and pike[1] == 0.0)
+	var colossus: Array[float] = _bystander_run(SwordDefs.COLOSSUS, Vector2(0.0, -400.0), Vector2(0.0, -700.0), Vector2(0.0, -780.0), 0.2, 200)
+	_ok("Colossus: the slam on the target near the point lands (%.0f lost), a bystander in the slam's area beyond its %.0f px of the point takes nothing (%.0f lost)" % [colossus[0], SwordDefs.COLOSSUS_RANGE, colossus[1]], colossus[0] > 0.0 and colossus[1] == 0.0)
+
+
 func _rare_scenario() -> RunScenario:
 	var scenario: RunScenario = _scenario([Vector2(0.0, -420.0)], [SLOW, PARKED, PARKED])
 	var loadout: Array[SwordSpec] = [SwordSpec.make(SwordDefs.FANG, 2, &"poison"), scenario.loadout[1], scenario.loadout[2]]
@@ -398,9 +425,11 @@ func _check_limit_and_recharge() -> void:
 	_ok("after half a second %.2f s are left" % pin.recharge_left, _near(pin.recharge_left, 0.5, 0.02))
 	_press(recharge, 1)
 	_steps(recharge, HOLD + 10)
-	_ok("pressing again and holding during the recharge does not pin yet (%.2f s left)" % pin.recharge_left, not pin.pinned and pin.holding and pin.recharge_left > 0.0)
+	_ok("pressing again and holding during the recharge does not pin (%.2f s left)" % pin.recharge_left, not pin.pinned and pin.holding and pin.recharge_left > 0.0 and pin.window_left == 0.0)
 	_steps(recharge, 40)
-	_ok("the hold pins once the recharge is over, with the 2 s it has left (window %.2f s)" % pin.window_left, pin.pinned and pin.window_left < PinSlot.PIN_SECONDS)
+	_ok("and the recharge ending does not pin it late: still held, never pinned, no window (window %.2f s)" % pin.window_left, not pin.pinned and pin.holding and pin.recharge_left == 0.0 and pin.window_left == 0.0 and not pin.started)
+	_steps(recharge, 120)
+	_ok("however long it is held it never pins, never starts a new recharge and never swaps", not pin.pinned and pin.recharge_left == 0.0 and recharge.cue_count(SimCue.Kind.SWORD_SWAPPED) == 0)
 	_release(recharge, 1)
 	_steps(recharge, 61)
 	_press(recharge, 1)

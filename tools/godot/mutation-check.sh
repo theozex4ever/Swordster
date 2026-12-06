@@ -3031,7 +3031,26 @@ mutate pin-converge-no-recharge                   scripts/sim/game_run.gd "			pi
 			pin.started = false
 	var taken"
 mutate pin-ultimate-pins                          scripts/sim/game_run.gd " and swords[i].phase != SwordState.Phase.ULTIMATE:" " and true:"
-mutate pin-recharge-ignored                       scripts/sim/game_run.gd " and pin.recharge_left <= 0.0 and swords" " and swords"
+mutate pin-hold-in-recharge-pins-late             scripts/sim/game_run.gd "				if pin.recharge_left <= 0.0:
+					pin.window_left = PinSlot.PIN_SECONDS" "				if true:
+					pin.window_left = PinSlot.PIN_SECONDS"
+mutate pin-hits-not-limited                        scripts/sim/sword_state.gd "	return not pin_limited or (enemy.position - pin_origin).length() < attack_range + enemy.radius" "	return true"
+mutate pin-attack-not-marked-limited               scripts/sim/sword_state.gd "						pin_limited = true
+" "						pin_limited = false
+"
+mutate pin-hit-range-measured-from-the-player      scripts/sim/sword_state.gd "						pin_origin = anchor" "						pin_origin = run.position"
+mutate pin-fang-strike-hits-bystander              scripts/sim/sword_state.gd "		if may_hit(enemy) and SimMath.seg_dist(enemy.position, previous, tip)" "		if SimMath.seg_dist(enemy.position, previous, tip)"
+mutate pin-warden-sweep-hits-bystander             scripts/sim/sword_state.gd "			if sweep_hits.has(enemy) or not may_hit(enemy):
+				continue
+			if SimMath.seg_dist(enemy.position, guard, tip)" "			if sweep_hits.has(enemy):
+				continue
+			if SimMath.seg_dist(enemy.position, guard, tip)"
+mutate pin-pike-thrust-hits-bystander              scripts/sim/sword_state.gd "		if sweep_hits.has(enemy) or not may_hit(enemy):
+			continue
+		if SimMath.seg_dist(enemy.position, tail, tip)" "		if sweep_hits.has(enemy):
+			continue
+		if SimMath.seg_dist(enemy.position, tail, tip)"
+mutate pin-colossus-slam-hits-bystander            scripts/sim/game_run.gd " and sword.may_hit(enemy):" ":"
 mutate pin-window-never-runs-out                  scripts/sim/game_run.gd "			pin.window_left -= dt
 " "			pin.window_left -= 0.0
 "
