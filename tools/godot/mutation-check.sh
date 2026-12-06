@@ -737,8 +737,10 @@ mutate flurry-parries-orbs         scripts/sim/sword_state.gd "	velocity = (posi
 	velocity = (position - previous) / maxf(dt, 1e-4)
 	if velocity.length_squared() > 400.0:"
 mutate flurry-keeps-target         scripts/sim/sword_state.gd "	boost = 1.0
+	pin_limited = false
 	target = null
 	ultimate_victim = null" "	boost = 1.0
+	pin_limited = false
 	ultimate_victim = null"
 mutate flurry-survives-death                        scripts/sim/sword_state.gd "		phase = Phase.IDLE
 		ultimate_victim = null
@@ -1000,8 +1002,8 @@ mutate maelstrom-burst-shake                        scripts/sim/sword_defs.gd "W
 mutate maelstrom-burst-hitstop                      scripts/sim/sword_defs.gd "WARDEN_ULT_BURST_HITSTOP: float = 0.06" "WARDEN_ULT_BURST_HITSTOP: float = 0.0"
 mutate maelstrom-recover-time                       scripts/sim/sword_defs.gd "WARDEN_ULT_RECOVER_TIME: float = 0.3" "WARDEN_ULT_RECOVER_TIME: float = 0.1"
 mutate maelstrom-recover-speed                      scripts/sim/sword_defs.gd "WARDEN_ULT_RECOVER_SPEED: float = 500.0" "WARDEN_ULT_RECOVER_SPEED: float = 100.0"
-mutate sweep-hits-twice                             scripts/sim/sword_state.gd "			if sweep_hits.has(enemy):
-				continue" "			if false:
+mutate sweep-hits-twice                             scripts/sim/sword_state.gd "			if sweep_hits.has(enemy) or not may_hit(enemy):
+				continue" "			if not may_hit(enemy):
 				continue"
 mutate sweep-hit-set-kept-between-attacks           scripts/sim/sword_state.gd "	windup_span = timer
 	sweep_hits.clear()
@@ -1565,14 +1567,14 @@ mutate cataclysm-no-extra-shake                     scripts/sim/sword_state.gd "
 mutate cataclysm-no-stuck-pause                     scripts/sim/sword_state.gd "		phase = Phase.STUCK
 		timer = SwordDefs.COLOSSUS_ULT_STUCK_TIME" "		phase = Phase.RECOVER
 		timer = SwordDefs.COLOSSUS_RECOVER_TIME"
-mutate slam-skips-the-dead                          scripts/sim/game_run.gd "		if dist < radius + enemy.radius:
-			var fall" "		if not enemy.dead and dist < radius + enemy.radius:
+mutate slam-skips-the-dead                          scripts/sim/game_run.gd "		if dist < radius + enemy.radius and sword.may_hit(enemy):
+			var fall" "		if not enemy.dead and dist < radius + enemy.radius and sword.may_hit(enemy):
 			var fall"
-mutate slam-reach-ignores-the-enemy-radius          scripts/sim/game_run.gd "		if dist < radius + enemy.radius:
-			var fall" "		if dist < radius:
+mutate slam-reach-ignores-the-enemy-radius          scripts/sim/game_run.gd "		if dist < radius + enemy.radius and sword.may_hit(enemy):
+			var fall" "		if dist < radius and sword.may_hit(enemy):
 			var fall"
-mutate slam-reach-inclusive                         scripts/sim/game_run.gd "		if dist < radius + enemy.radius:
-			var fall" "		if dist <= radius + enemy.radius:
+mutate slam-reach-inclusive                         scripts/sim/game_run.gd "		if dist < radius + enemy.radius and sword.may_hit(enemy):
+			var fall" "		if dist <= radius + enemy.radius and sword.may_hit(enemy):
 			var fall"
 mutate slam-no-falloff                              scripts/sim/game_run.gd "var fall: float = 1.0 - SwordDefs.COLOSSUS_SLAM_FALLOFF * clampf(dist / radius, 0.0, 1.0)" "var fall: float = 1.0"
 mutate slam-falloff-unclamped                       scripts/sim/game_run.gd "clampf(dist / radius, 0.0, 1.0)" "(dist / radius)"
@@ -1766,7 +1768,9 @@ mutate converge-fast-windup-ignored                       scripts/sim/sword_stat
 " "	timer = windup
 "
 mutate converge-begin-forgets-the-boost                   scripts/sim/sword_state.gd "	boost = new_boost
+	pin_limited = false
 	phase = Phase.WINDUP" "	boost = 1.0
+	pin_limited = false
 	phase = Phase.WINDUP"
 mutate converge-windup-span-not-set                       scripts/sim/sword_state.gd "	windup_span = timer
 " ""
