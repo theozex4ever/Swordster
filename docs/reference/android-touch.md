@@ -14,7 +14,7 @@ the last section is the exact list that remains.
 | Tap anywhere on the arena | **Converge** at the tapped world point | `converge(point)` |
 | **Converge** button | Converge at the nearest living enemy, else 300 px ahead of the player | `converge_at_nearest()` |
 | **Q / E / R** buttons (READY, ACTIVE or seconds left) | the slot's **ultimate**, same aiming as the Converge button | `ultimate_at_nearest(slot)` |
-| **Swap 1-3** (lit when a **sword drop** is within reach) | **swap** the nearest drop into that **sword slot** | `swap(slot)` |
+| **Slot 1-3** (issue #61; says `swap/pin`, `PIN` while pinned, `recharge` for the 1 s after a pin) | **tap** (lift before 0.2 s): **swap** the nearest drop into that **sword slot**, on the lift; **hold** 0.2 s or more: **pin** that slot's sword on the nearest enemy (300 px ahead of the player with none) until the finger lifts, 2 s at most, never a swap | `slot_press_at_nearest(slot)` on the landing, `slot_release(slot)` on the lift |
 | **Ranges** | show / hide the attack-range rings | `toggle_ranges()` |
 | **Full** (only where the browser offers fullscreen) | asks the platform when the finger lifts on it (the browser grants a fullscreen request on a lift, not a landing); not a gameplay command | - |
 | **Dash**, **Pause / Resume**, **Restart** (the HUD's own) | as on desktop | `dash()`, `toggle_pause()`, `restart()` |
@@ -38,7 +38,10 @@ lift(index)
 release_all()  (focus loss, suspension, restart)  -> forget every finger; their later drags / lifts change nothing
 ```
 
-- Buttons act on the finger **landing** (`button_down`), like the prototype's pointerdown and the HUD's buttons, and Godot delivers
+- Buttons act on the finger **landing** (`button_down`), like the prototype's pointerdown and the HUD's buttons, except the **Slot** buttons
+  (issue #61): the landing only starts the press (`slot_press_at_nearest`), the run decides tap or hold by how long the finger stays, and a tap
+  swaps when the finger **lifts on the button**. A finger that is cancelled (the browser or OS took it, the page was hidden) or that slides off
+  and lifts elsewhere sends `slot_release(slot, cancelled = true)`: it ends a pin and swaps nothing. Godot delivers
   each finger to them independently, so one thumb can steer while others press (checked through the engine's own touch-to-mouse
   emulation too: an arena tap is one Converge, not two).
 - The rectangles that swallow a landing finger (`Hud.button_rects` and `TouchControls.blocked_rects`) include only buttons that are
@@ -54,7 +57,7 @@ release_all()  (focus loss, suspension, restart)  -> forget every finger; their 
 ```text
 top right    [Full][Ranges]        under the HUD's Pause / Restart / Dev buttons
 left of mid  [Resume] / [Restart]  one at a time
-bottom right        [Swap 1][Swap 2][Swap 3]
+bottom right        [Slot 1][Slot 2][Slot 3]
                     [  Q  ][  E  ][  R  ]   [Converge]
                                              [ Dash ]  (the HUD's own button is the anchor)
 ```
@@ -132,13 +135,13 @@ counters and fail when they run out.
 | Platform values | orientation base (square included), CSS-to-viewport insets, `?safe=` parsing, launch options beside `--visuals=` |
 | Activation, desktop | no touch UI on a desktop start; hint stays; a tall desktop window keeps its base; the first finger brings the controls up and already counts as the tap; off again restores desktop |
 | Views and aiming | 100+ taps at 10 window shapes (phones and tablets both ways, square) x 2 camera positions: the tap's world point is the camera plus the offset, clamped to 460 px, exactly one Converge, in the zone and outside it; the engine's own canvas transform agrees; a moved camera; portrait / landscape / square turned under a running scene |
-| Buttons and aiming | three ultimates start at the nearest living enemy (a corpse is skipped), never at the button; refused while active; Converge button and cooldown text; Ranges; empty arena: 300 px ahead of a player facing west for ultimates and Converge; swaps (none in reach, claim, nearest drop); fullscreen asks the platform once and commands nothing; hidden when unsupported |
+| Buttons and aiming | three ultimates start at the nearest living enemy (a corpse is skipped), never at the button; refused while active; Converge button and cooldown text; Ranges; empty arena: 300 px ahead of a player facing west for ultimates and Converge; slot buttons (a tap with none in reach, a tap that claims the nearest drop, a hold that pins on the nearest enemy and never swaps, a lift that ends the pin, a cancelled touch that swaps nothing, a slide off the button); fullscreen asks the platform once and commands nothing; hidden when unsupported |
 | Simultaneous | stick + Dash + ultimate with all three down; lifting the action fingers leaves the stick steering; a fourth finger on the arena; two buttons held at once |
 | UI consumes | the centre and both corners of all 12 buttons never Converge, steer or leave a contact; the Converge button aims at the enemy exactly once; hidden buttons block nothing; every visible `Button` is inside a blocked rectangle; the card avoids the touch buttons |
 | Engine emulation | through `Input.parse_input_event`: one Converge per arena tap, one dash per Dash tap, the Converge button once, a second finger reaching a button while the first steers |
 | Browser cancel (Web) | through `Input` in the root window, as the page does: the plain lift alone of a quick finger in the stick zone is a Converge (control); with `feed_cancelled_touch` (index 3) first, the stick lets go at the feed and the plain lift after it commands nothing; four malformed feeds are ignored (the lift stands as a tap); Full asks once on a lift (control), nothing on a fed cancel, again on the next tap |
 | Release, suspension | cancel releases the stick and the player coasts to a stop; focus-out, window focus-out and app pause each pause, release stick, key and two fingers, ignore the old fingers, stay paused however long, need Resume (a landing on Resume that appeared after the stick's rectangles were set is the button's), then a *new* finger steers |
-| Paused, dead | paused: taps, Converge, 3 ultimates, a swap, Ranges, Dash do nothing and spend no cooldown; dead: same; no Restart until the delay, then a big Restart that restarts and clears the stick |
+| Paused, dead | paused: taps, Converge, 3 ultimates, a slot button, Ranges, Dash do nothing and spend no cooldown; dead: same; no Restart until the delay, then a big Restart that restarts and clears the stick |
 | Bridge values | `bridge_truthy` / `bridge_text` over every shape the browser bridge can return (bool, int 1 / 0 / 2, float, text true / 1 / yes in any case, empty text, null, list, dictionary, vector); the probe's answer parses; a 915 px page shown 1599 px wide gives the same insets from the browser and from `?safe=` (83.88 / 41.94 / 83.88 / 34.95); a failed probe still takes `?safe=`; the page's (identifier, x, y) is a cancelled touch of that index, and 11 other shapes are no finger |
 | Fingers that never lift | hold Resume, suspend, press Resume again with the same and another finger: it resumes; the same for the HUD's Pause; for a cancelled touch; for a restart with another finger. The second review's sequence: pause, finger 0 on the stick, finger 5 holds Resume, cancel 0, lift 5 (or cancel 5), pause, finger 6 on Resume resumes. Finger 5 holds Resume while finger 6 taps Ranges: Resume stays up and works next time. A finger on Full when the page is suspended asks nothing, even with a late lift. Full asks nothing while the finger is down, once on the lift, nothing for a cancelled touch |
 | Scene layout | 10 window shapes x 3 safe areas in the running scene: touch buttons in the safe area and clear of the HUD's buttons; the zone follows |
@@ -226,7 +229,7 @@ doing nothing, and "Pause then Resume" can use the large Resume button):
 | ID | Check | Expect |
 |---|---|---|
 | B1 | Cold load in portrait and in landscape, no touch yet | touch controls already visible; no keyboard hint; build id shown |
-| B2 | Thumb steers while a second thumb taps Dash, then Q, E, R, Converge, Swap (with a drop in reach) | each acts immediately; steering never stops or jumps |
+| B2 | Thumb steers while a second thumb taps Dash, then Q, E, R, Converge, a Slot tap (with a drop in reach) | each acts immediately; steering never stops or jumps |
 | B3 | Tap the arena in each quadrant, in the left (stick) zone with a quick tap and with a hold | Converge at the tapped point (cooldown text counts); a hold only steers |
 | B4 | Press every button with a finger already steering and with a finger resting on the arena | no extra Converge, no stick start |
 | B5 | Empty arena (right after a wave clears): Converge button and each ultimate | fire ahead of the player, not at the button |
@@ -238,6 +241,7 @@ doing nothing, and "Pause then Resume" can use the large Resume button):
 | B11 | Dead, then restart by the large Restart button; paused, resume by the large Resume | works the first time, every time |
 | B12 | Tap target size and thumb reach on the named reference phone | buttons comfortable; list any that are not |
 | B13 | 5+ fingers on the screen, palm rejection | no stuck input; record what the device did |
+| B14 | Slot buttons (issue #61): a quick tap on Slot 1 with a drop in reach, then a hold on Slot 1 beside the same drop, with an enemy near | the tap swaps when the finger lifts; the hold pins the sword on the nearest enemy (the card says PIN, a thin tether runs to the sword), lifting lets go, nothing swaps; a finger dragged off the button and lifted swaps nothing |
 
 ### Moved to #22 (review round 2)
 
