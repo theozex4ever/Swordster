@@ -59,6 +59,7 @@ func run_all() -> void:
 	_check_cues()
 	_check_conditions_encounter()
 	await _check_main_scene()
+	await _check_condition_pips()
 	await _check_visual_independence()
 
 
@@ -873,6 +874,60 @@ func _check_main_scene() -> void:
 	_ok("the legend names the dev encounter and counts burning, poisoned and frozen enemies", main._hud._encounter_label.visible and main._hud._encounter_label.text.begins_with("CONDITIONS ENCOUNTER (dev fixture)") and main._hud._encounter_label.text.contains("frozen"), main._hud._encounter_label.text)
 	main.queue_free()
 	await _tree.process_frame
+
+
+## The pips over an enemy's health bar (issue #60): burning and frozen always, poison and chill only from 2 stacks (one
+## stack is the body tint alone). Built from real `EnemyConditions` through `ConditionView.of`, and drawn: the drawn count
+## must equal the pips named.
+func _check_condition_pips() -> void:
+	print("conditions: pips show burning and frozen always, poison and chill only from 2 stacks")
+	var visual: PlaceholderEnemyVisual = PlaceholderEnemyVisual.new()
+	_tree.root.add_child(visual)
+	visual.setup(EnemyDefs.HUSK)
+	var conditions: EnemyConditions = EnemyConditions.new()
+	_ok("a clean enemy shows no pip", _pips_of(visual, conditions).is_empty())
+	conditions.apply(ConditionDefs.FIRE, 10.0, 1)
+	_ok("a burning enemy shows the fire pip", _pips_of(visual, conditions) == [&"fire"])
+	conditions = EnemyConditions.new()
+	conditions.apply(ConditionDefs.POISON, 10.0, 1)
+	_ok("one poison stack shows no pip (the body tint says it)", _pips_of(visual, conditions).is_empty() and visual._conditions.poison_stacks == 1)
+	conditions.apply(ConditionDefs.POISON, 10.0, 1)
+	_ok("two poison stacks show the poison pip", _pips_of(visual, conditions) == [&"poison"] and int(visual.condition_pips()[0]["count"]) == 2)
+	conditions.apply(ConditionDefs.POISON, 10.0, 2)
+	_ok("more poison stacks still show one poison pip, counting the stacks", _pips_of(visual, conditions) == [&"poison"] and int(visual.condition_pips()[0]["count"]) == 4)
+	conditions = EnemyConditions.new()
+	conditions.apply(ConditionDefs.ICE, 10.0, 1)
+	_ok("one chill stack shows no pip", _pips_of(visual, conditions).is_empty() and visual._conditions.chill_stacks == 1 and visual._conditions.chilled)
+	conditions.apply(ConditionDefs.ICE, 10.0, 1)
+	_ok("two chill stacks show the chill pip", _pips_of(visual, conditions) == [&"chill"] and int(visual.condition_pips()[0]["count"]) == 2)
+	conditions.apply(ConditionDefs.ICE, 10.0, 1)
+	_ok("three chill stacks show the chill pip", _pips_of(visual, conditions) == [&"chill"] and int(visual.condition_pips()[0]["count"]) == 3)
+	conditions.apply(ConditionDefs.ICE, 10.0, 1)
+	_ok("the freezing stack shows the frozen pip, not a chill one", conditions.is_frozen() and _pips_of(visual, conditions) == [&"frozen"])
+	conditions.chill_stacks = 3
+	_ok("a frozen enemy shows its pip whatever its chill stacks", _pips_of(visual, conditions) == [&"frozen"])
+	conditions.apply(ConditionDefs.FIRE, 10.0, 1)
+	conditions.apply(ConditionDefs.POISON, 10.0, 3)
+	_ok("burning, poisoned (3) and frozen show all three pips in that order", _pips_of(visual, conditions) == [&"fire", &"poison", &"frozen"])
+	_ok("every pip named is drawn, once each, and a pipless enemy draws none", await _pips_drawn_after(visual, conditions) == 3 and await _pips_drawn_after(visual, EnemyConditions.new()) == 0)
+	visual.free()
+
+
+func _pips_of(visual: PlaceholderEnemyVisual, conditions: EnemyConditions) -> Array[StringName]:
+	visual.apply_conditions(ConditionView.of(conditions))
+	var found: Array[StringName] = []
+	for pip: Dictionary in visual.condition_pips():
+		found.append(pip["element"])
+	return found
+
+
+func _pips_drawn_after(visual: PlaceholderEnemyVisual, conditions: EnemyConditions) -> int:
+	visual.apply_conditions(ConditionView.of(conditions))
+	await _tree.process_frame
+	var before: int = visual.pips_drawn
+	visual.queue_redraw()
+	await _tree.process_frame
+	return visual.pips_drawn - before
 
 
 func _check_visual_independence() -> void:

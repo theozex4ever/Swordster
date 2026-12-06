@@ -12,7 +12,7 @@ extends EnemyVisual
 ## Conditions (read from a `ConditionView`): poison greens the body more with each
 ## stack, burning pulses the rim orange inside a warm glow, a chilled enemy's rim turns
 ## icy blue, a frozen one goes pale inside a hexagonal ice shell; small pips above the
-## health bar count fire (one), poison stacks and ice stacks. An armed enemy carries its sword beside it, bobbing,
+## health bar mark fire and a freeze always, and poison and chill only from 2 stacks (see `condition_pips`). An armed enemy carries its sword beside it, bobbing,
 ## in the sword's element colour and size, with a glow in the sword's rarity colour (a miniature of the drop it will leave).
 
 const HUSK_COLOR: Color = Color(0.84, 0.28, 0.34)
@@ -27,6 +27,8 @@ const FIRE_COLOR: Color = Color(1.0, 0.46, 0.17)
 const ICE_COLOR: Color = Color(0.47, 0.80, 1.0)
 const POISON_COLOR: Color = Color(0.52, 0.90, 0.26)
 const FROZEN_COLOR: Color = Color(0.82, 0.94, 1.0)
+## Poison and chill get a pip only from this many stacks (one stack is just the body tint).
+const PIP_MIN_STACKS: int = 2
 
 var _kind: StringName = EnemyDefs.HUSK
 var _body_radius: float = 16.0
@@ -41,6 +43,8 @@ var _conditions: ConditionView = ConditionView.new()
 var _armed: SwordSpec = null
 ## How many times the carried sword has been drawn (checks read it to prove an armed enemy really shows its sword).
 var carried_draws: int = 0
+## How many condition pips have been drawn (checks read it to prove the pips named by `condition_pips` really are drawn).
+var pips_drawn: int = 0
 ## Cosmetic clock for spinning parts; advances once per fixed tick.
 var _clock: float = 0.0
 
@@ -158,21 +162,32 @@ func _draw_ice_shell(radius: float) -> void:
 	draw_polyline(points, Color(0.86, 0.96, 1.0), 2.0)
 
 
-## One pip per active element above the health bar: fire is one, poison and ice show
-## their stacks (a ringed pip means more than one).
-func _draw_condition_pips(radius: float) -> void:
+## The pips above the health bar, left to right: a burning enemy always shows a fire pip and a frozen one an ice pip with a
+## pale ring; poison and chill show a (white-ringed) pip only from `PIP_MIN_STACKS` stacks, because a single stack already
+## shows as the body tint. Each is `{"element", "color", "count"}`: `count` is the stacks (1 for fire and a freeze).
+func condition_pips() -> Array[Dictionary]:
 	var pips: Array[Dictionary] = []
 	if _conditions.burning:
-		pips.append({"color": FIRE_COLOR, "count": 1})
-	if _conditions.poison_stacks > 0:
-		pips.append({"color": POISON_COLOR, "count": _conditions.poison_stacks})
-	if _conditions.chilled or _conditions.frozen:
-		pips.append({"color": ICE_COLOR, "count": _conditions.chill_stacks})
+		pips.append({"element": &"fire", "color": FIRE_COLOR, "count": 1})
+	if _conditions.poison_stacks >= PIP_MIN_STACKS:
+		pips.append({"element": &"poison", "color": POISON_COLOR, "count": _conditions.poison_stacks})
+	if _conditions.frozen:
+		pips.append({"element": &"frozen", "color": ICE_COLOR, "count": 1})
+	elif _conditions.chilled and _conditions.chill_stacks >= PIP_MIN_STACKS:
+		pips.append({"element": &"chill", "color": ICE_COLOR, "count": _conditions.chill_stacks})
+	return pips
+
+
+func _draw_condition_pips(radius: float) -> void:
+	var pips: Array[Dictionary] = condition_pips()
 	var y: float = -radius - 16.0
 	var x: float = -float(pips.size() - 1) * 6.0
 	for pip: Dictionary in pips:
+		pips_drawn += 1
 		draw_circle(Vector2(x, y), 4.0, pip["color"])
-		if int(pip["count"]) > 1:
+		if pip["element"] == &"frozen":
+			draw_arc(Vector2(x, y), 4.0, 0.0, TAU, 12, FROZEN_COLOR, 2.0)
+		elif int(pip["count"]) > 1:
 			draw_arc(Vector2(x, y), 4.0, 0.0, TAU, 12, Color.WHITE, 1.0)
 		x += 12.0
 

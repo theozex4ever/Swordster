@@ -217,8 +217,10 @@ eight seeds in 11.95-13.32 s (the same ±1 s band rule as #8), no seed loses hea
   visual a read-only copy each tick (a visual that draws nothing may ignore it; the replacement
   `alt_enemy.tscn` is handed it and the whole fight is unchanged). The placeholder greens a poisoned
   body by stack, pulses a burning rim and warm glow, cools a chilled rim, blanches a frozen body inside
-  a hexagonal ice shell, and draws one pip per element above the health bar (fire one, poison and ice
-  their stacks; a ringed pip means more than one). The effects layer sheds embers, drips and ice
+  a hexagonal ice shell, and draws pips above the health bar: **burning and frozen always** (fire pip; ice pip with
+  a pale ring), **poison and chill only from 2 stacks** (a white-ringed pip; one stack is the body tint alone).
+  This is a deliberate departure from the prototype, which drew a pip for every active element, one stack
+  included (issue #60: less clutter, so the pips that remain mean something). The effects layer sheds embers, drips and ice
   motes at the prototype's rates, bursts on a freeze or a shatter, rings a burning death, and shows
   burn and poison damage as small numbers in the element's colour and a frozen-struck blow in ice
   blue. A freeze plays the existing `parry` ping (the prototype plays it too). Each sword's card

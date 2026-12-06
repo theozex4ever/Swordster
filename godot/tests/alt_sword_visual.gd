@@ -11,6 +11,9 @@ var last_altitude: float = 0.0
 var configured_with: SwordSpec = null
 ## The hover height a dropped sword was last given (0 for an equipped one).
 var last_hover: float = 0.0
+## The slot and ultimate readiness it was last told (it draws neither badge nor glow, and must change nothing).
+var last_slot: int = -1
+var last_ready: bool = false
 
 
 func _init() -> void:
@@ -34,3 +37,11 @@ func _on_altitude(height: float) -> void:
 
 func _on_hover(height: float) -> void:
 	last_hover = height
+
+
+func _on_slot(slot: int) -> void:
+	last_slot = slot
+
+
+func _on_ultimate_ready(is_ready: bool) -> void:
+	last_ready = is_ready

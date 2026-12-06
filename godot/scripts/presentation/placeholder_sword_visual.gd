@@ -8,7 +8,9 @@ extends SwordVisual
 ## and the element's for a Common one; a freshly swapped-in sword's glow flares. A sword lying in the arena as a drop
 ## hovers point-down over its shadow. Length, width and lift are this visual's own numbers and do not
 ## feed reach (that is `SwordState`). A Colossus is drawn as high above the ground as the simulation's altitude
-## says (the height is read, never changed).
+## says (the height is read, never changed). An equipped sword wears its slot number on a dark disc at the hilt
+## (`SwordBadge`) and a soft pale-gold glow while its ultimate is ready (brighter for one flash when it becomes ready);
+## a dropped sword shows neither (see `SwordVisual`).
 
 const BLADE_LENGTH: float = 34.0
 const BLADE_WIDTH: float = 6.0
@@ -47,6 +49,16 @@ var _phase: int = SwordState.Phase.IDLE
 var _afterimages: Array[Dictionary] = []
 
 const AFTERIMAGE_LIMIT: int = 6
+## How far behind the blade's origin the badge sits, in blade lengths (on the grip, between guard and pommel).
+const BADGE_BACK: float = 0.1
+
+var _badge: SwordBadge = SwordBadge.new()
+## How many times the ready glow has been drawn (checks read it to prove the glow follows the ultimate's readiness).
+var ready_glow_draws: int = 0
+
+
+func _ready() -> void:
+	add_child(_badge)
 
 
 func _on_setup(spec: SwordSpec) -> void:
@@ -72,6 +84,23 @@ func _on_hover(height: float) -> void:
 	_hover = height
 
 
+func _on_slot(slot: int) -> void:
+	_badge.show_number(slot + 1 if slot >= 0 else 0)
+
+
+func _on_ultimate_ready(_is_ready: bool) -> void:
+	queue_redraw()
+
+
+## The slot badge (checks read it).
+func badge_node() -> SwordBadge:
+	return _badge
+
+
+func _blade_length() -> float:
+	return (COLOSSUS_BLADE_LENGTH if _colossus else PIKE_BLADE_LENGTH if _pike else WARDEN_BLADE_LENGTH if _warden else BLADE_LENGTH) * _scale
+
+
 func _on_pose(angle: float, phase: int) -> void:
 	_angle = angle
 	_phase = phase
@@ -83,11 +112,14 @@ func _on_pose(angle: float, phase: int) -> void:
 			_afterimages.pop_front()
 	elif not _afterimages.is_empty():
 		_afterimages.pop_front()
+	# The badge rides the grip (behind the blade's origin), upright.
+	var l: float = _blade_length()
+	_badge.position = Vector2(0.0, -_lift) + SimMath.polar(angle, -l * (0.35 + BADGE_BACK))
 	queue_redraw()
 
 
 func _draw() -> void:
-	var l: float = (COLOSSUS_BLADE_LENGTH if _colossus else PIKE_BLADE_LENGTH if _pike else WARDEN_BLADE_LENGTH if _warden else BLADE_LENGTH) * _scale
+	var l: float = _blade_length()
 	var w: float = (COLOSSUS_BLADE_WIDTH if _colossus else PIKE_BLADE_WIDTH if _pike else WARDEN_BLADE_WIDTH if _warden else BLADE_WIDTH) * _scale
 	if _colossus:
 		# The shadow stays on the ground and shrinks and fades as the blade climbs.
@@ -98,6 +130,12 @@ func _draw() -> void:
 	# The rarity's glow rings the blade (prototype: a glow of 0.75 blade lengths, brighter while a swapped-in sword's slot flashes).
 	draw_circle(Vector2(0.0, -_lift), l * 0.75, Color(_glow, 0.1 + 0.2 * _flash))
 	draw_circle(Vector2(0.0, -_lift), l * 0.4, Color(_glow, 0.12 + 0.2 * _flash))
+	# While the ultimate is ready the blade sits in a soft pale-gold glow (brighter for one flash when it becomes ready).
+	var ready_alpha: float = ready_glow_alpha()
+	if ready_alpha > 0.0:
+		ready_glow_draws += 1
+		draw_circle(Vector2(0.0, -_lift), l * 0.6, Color(READY_COLOR, ready_alpha * 0.6))
+		draw_circle(Vector2(0.0, -_lift), l * 0.38, Color(READY_COLOR, ready_alpha))
 	# Viper Flurry afterimages: faint copies of the blade where it just was, so the
 	# darts read as streaks (each is stored in world space, drawn relative to the blade).
 	for i: int in _afterimages.size():

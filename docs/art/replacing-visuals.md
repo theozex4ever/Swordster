@@ -86,7 +86,12 @@ to look at. Press **Tab** to show attack ranges. Check:
 2. **Phases**: windup, strike and ultimate look different from idle; a sword that is hit-stopped or stuck still reads.
 3. **Element and rarity**: three elements are told apart at a glance; Common, Rare and Mythic are told apart by
    the glow and size.
-4. **Hover**: swords lying on the ground hover point-down; a Colossus rises as it winds up and its shadow shrinks.
+4. **Readability**: an equipped sword wears a small slot number (1-3) on a dark disc at its hilt and a soft pale-gold glow while its
+   ultimate is ready (brighter for a moment when it becomes ready); a sword lying on the ground wears neither. The game draws
+   both; the badge sits halfway from your art's pivot to the far end of the frame (the butt, given the art points up), so keep
+   the pivot on the guard and the grip in the lower half of the picture. A custom sword scene may override `_on_slot` and
+   `_on_ultimate_ready` to draw its own (`SwordVisual` owns when the flash fires).
+5. **Hover**: swords lying on the ground hover point-down; a Colossus rises as it winds up and its shadow shrinks.
 
 ## 6. Prove the fight did not change
 

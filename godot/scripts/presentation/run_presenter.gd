@@ -69,7 +69,8 @@ func reset() -> void:
 
 func _sync_swords(run: GameRun) -> void:
 	var live: Dictionary = {}
-	for sword: SwordState in run.swords:
+	for slot: int in run.swords.size():
+		var sword: SwordState = run.swords[slot]
 		var key: int = sword.get_instance_id()
 		live[key] = true
 		var visual: SwordVisual = _sword_visuals.get(key)
@@ -81,6 +82,8 @@ func _sync_swords(run: GameRun) -> void:
 			_sword_visuals[key] = visual
 		visual.apply_altitude(sword.altitude)
 		visual.apply_flash(sword.flash)
+		visual.apply_slot(slot)
+		visual.apply_ultimate_ready(sword.ultimate_ready())
 		visual.apply_pose(sword.position, sword.angle, sword.phase)
 		if fresh:
 			visual.snap()

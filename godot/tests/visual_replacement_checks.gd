@@ -39,6 +39,7 @@ func run_all() -> void:
 	_check_art_contract()
 	await _check_actor_cues()
 	await _check_sword_cues()
+	await _check_readability()
 	await _check_clip_callbacks()
 	_check_simulation_stays_blind()
 	await _check_equivalence()
@@ -423,6 +424,151 @@ func _check_sword_cues() -> void:
 	_ok("the blade turns to the sword's heading plus the art's orientation", correct_pose)
 	_ok("a Mythic blade is drawn larger than a Rare, a Rare larger than a Common", SwordDefs.RARITY_SIZE[2] > SwordDefs.RARITY_SIZE[1] and SwordDefs.RARITY_SIZE[1] > SwordDefs.RARITY_SIZE[0])
 	await _check_sword_phases(settings, scene)
+
+
+# ------------------------------------------------------------------ readability
+## The scenes of the sword looks that must all implement the readability cues (issue #60).
+const READABLE_SWORD_SCENES: Array[String] = ["res://scenes/placeholder_sword.tscn", "res://scenes/sprite_sword.tscn", "res://scenes/textured_sword.tscn"]
+
+
+func _check_readability() -> void:
+	print("visual replacement: an equipped sword shows its slot and its ultimate's readiness in every look")
+	for path: String in READABLE_SWORD_SCENES:
+		await _check_readable_sword(path)
+	await _check_readability_in_the_arena()
+
+
+## Whether a sword visual is drawing its ready glow right now (asks for a redraw and waits for it).
+func _glow_drawn(visual: SwordVisual) -> bool:
+	if visual is TexturedSwordVisual:
+		await _tree.process_frame
+		return (visual as TexturedSwordVisual).ready_glow_sprite().modulate.a > 0.0
+	var before: int = (visual as PlaceholderSwordVisual).ready_glow_draws
+	visual.queue_redraw()
+	await _tree.process_frame
+	return (visual as PlaceholderSwordVisual).ready_glow_draws > before
+
+
+func _badge_of(visual: SwordVisual) -> SwordBadge:
+	return (visual as TexturedSwordVisual).badge_node() if visual is TexturedSwordVisual else (visual as PlaceholderSwordVisual).badge_node()
+
+
+## Whether the badge is on screen (visible, and actually drawn after a redraw).
+func _badge_drawn(visual: SwordVisual) -> bool:
+	var badge: SwordBadge = _badge_of(visual)
+	var before: int = badge.draws
+	badge.queue_redraw()
+	await _tree.process_frame
+	return badge.visible and badge.draws > before
+
+
+func _hold(visual: SwordVisual, ticks: int) -> void:
+	for tick: int in ticks:
+		visual.apply_pose(Vector2(120.0, 80.0), 0.7, SwordState.Phase.IDLE)
+
+
+func _check_readable_sword(path: String) -> void:
+	var look: String = path.get_file().get_basename()
+	var scene: PackedScene = load(path) as PackedScene
+	var spec: SwordSpec = SwordSpec.make(SwordDefs.WARDEN, 1, &"ice")
+	var visual: SwordVisual = scene.instantiate() as SwordVisual
+	_tree.root.add_child(visual)
+	visual.setup(spec)
+	visual.apply_pose(Vector2(120.0, 80.0), 0.7, SwordState.Phase.IDLE)
+	_ok("%s: a sword never told its slot shows no badge (a dropped sword)" % look, visual.slot_number() == 0 and not await _badge_drawn(visual))
+	visual.apply_slot(0)
+	_ok("%s: slot 0 shows the number 1 on a drawn badge" % look, visual.slot_number() == 1 and _badge_of(visual).number == 1 and await _badge_drawn(visual))
+	visual.apply_slot(2)
+	_ok("%s: the badge follows the slot to 3" % look, visual.slot_number() == 3 and _badge_of(visual).number == 3 and await _badge_drawn(visual))
+	_ok("%s: the badge sits at the hilt, behind the blade's lift point, upright" % look, _badge_of(visual).position.distance_to(Vector2(0.0, -34.0)) > 3.0 and absf(_badge_of(visual).rotation) < 0.001 and _badge_of(visual).position.distance_to(Vector2(0.0, -34.0)) < 60.0)
+	_ok("%s: the badge does not recolour the blade (the element's colour stays)" % look, visual is PlaceholderSwordVisual or (visual as TexturedSwordVisual).blade_sprite().modulate.is_equal_approx((visual as TexturedSwordVisual).tint_of(&"ice")))
+	# Readiness: the first call only learns the state.
+	visual.apply_ultimate_ready(true)
+	_hold(visual, 3)
+	_ok("%s: a sword ready on first sight glows steadily and does not flash" % look, visual.ready_flashes == 0 and visual.is_ultimate_ready() and is_equal_approx(visual.ready_glow_alpha(), SwordVisual.READY_GLOW_ALPHA) and await _glow_drawn(visual))
+	if visual is TexturedSwordVisual:
+		var glow: Color = (visual as TexturedSwordVisual).ready_glow_sprite().modulate
+		_ok("%s: the ready glow is pale gold, apart from the element's tint and the rarity ring" % look, is_equal_approx(glow.r, SwordVisual.READY_COLOR.r) and is_equal_approx(glow.g, SwordVisual.READY_COLOR.g) and is_equal_approx(glow.b, SwordVisual.READY_COLOR.b))
+	visual.free()
+	visual = scene.instantiate() as SwordVisual
+	_tree.root.add_child(visual)
+	visual.setup(spec)
+	visual.apply_slot(1)
+	visual.apply_ultimate_ready(false)
+	_hold(visual, 3)
+	_ok("%s: no glow while the ultimate recharges" % look, visual.ready_glow_alpha() == 0.0 and not visual.is_ultimate_ready() and not await _glow_drawn(visual))
+	visual.apply_ultimate_ready(true)
+	_ok("%s: becoming ready starts one flash, brighter than the steady glow" % look, visual.ready_flashes == 1 and visual.ready_glow_alpha() > SwordVisual.READY_GLOW_ALPHA + 0.3)
+	visual.apply_pose(Vector2(120.0, 80.0), 0.7, SwordState.Phase.IDLE)
+	_ok("%s: the glow is drawn during the flash" % look, await _glow_drawn(visual))
+	for tick: int in 30:
+		visual.apply_ultimate_ready(true)
+		visual.apply_pose(Vector2(120.0, 80.0), 0.7, SwordState.Phase.IDLE)
+	_ok("%s: staying ready neither flashes again nor loses the glow, which settles to its steady level" % look, visual.ready_flashes == 1 and is_equal_approx(visual.ready_glow_alpha(), SwordVisual.READY_GLOW_ALPHA) and await _glow_drawn(visual))
+	visual.apply_ultimate_ready(false)
+	_hold(visual, 1)
+	_ok("%s: the glow goes out when the ultimate is used" % look, visual.ready_glow_alpha() == 0.0 and not await _glow_drawn(visual))
+	visual.apply_ultimate_ready(true)
+	_ok("%s: each new transition to ready flashes once more (2 in all)" % look, visual.ready_flashes == 2)
+	visual.free()
+	await _tree.process_frame
+
+
+## The same through the real run: the badge numbers follow the slots through a swap, drops wear none, the glow follows
+## `ultimate_ready()`, and a flash fires once when a recharge ends (not on load).
+func _check_readability_in_the_arena() -> void:
+	var main: Main = await _new_main(RenderRateScenario.scenario(RenderRateScenario.DROPS), "")
+	var presenter: RunPresenter = main._presenter
+	for tick: int in 10:
+		main._physics_process(GameRun.TICK_DT)
+	var numbered: bool = presenter._sword_visuals.size() == main.run.swords.size()
+	var loaded_quietly: bool = true
+	for slot: int in main.run.swords.size():
+		var visual: SwordVisual = presenter._sword_visuals[main.run.swords[slot].get_instance_id()] as SwordVisual
+		numbered = numbered and visual.slot_number() == slot + 1 and await _badge_drawn(visual)
+		loaded_quietly = loaded_quietly and visual.ready_flashes == 0
+	_ok("each equipped sword wears its slot's number, 1 to 3", numbered and main.run.swords.size() == 3)
+	_ok("swords ready from the start do not flash on load", loaded_quietly)
+	var spec: SwordSpec = SwordSpec.make(SwordDefs.PIKE, 2, &"poison")
+	main.run.pickups.append(PickupState.make(spec, main.run.position, 9001))
+	main._present()
+	var drop_visual: SwordVisual = presenter._pickup_visuals.values().back() as SwordVisual
+	var drops_bare: bool = presenter.pickup_visual_count() > 0
+	for pickup_visual: SwordVisual in presenter._pickup_visuals.values():
+		drops_bare = drops_bare and pickup_visual.slot_number() == 0 and not await _badge_drawn(pickup_visual) and not pickup_visual.is_ultimate_ready()
+	_ok("sword drops lying in the arena wear no badge and no glow", drops_bare and drop_visual != null)
+	var replaced: SwordState = main.run.swords[1]
+	var result: GameRun.SwapResult = main.run.try_swap(1)
+	main._present()
+	await _tree.process_frame
+	var swapped: SwordVisual = presenter._sword_visuals.get(main.run.swords[1].get_instance_id()) as SwordVisual
+	_ok("a swap succeeded for the check (%s)" % [result], main.run.swords[1] != replaced and swapped != null)
+	_ok("the swapped-in sword's badge still reads 2: it follows the slot, not the sword", swapped != null and swapped.slot_number() == 2 and await _badge_drawn(swapped))
+	var numbers: Array[int] = []
+	for sword: SwordState in main.run.swords:
+		numbers.append((presenter._sword_visuals[sword.get_instance_id()] as SwordVisual).slot_number())
+	_ok("after the swap the three badges are still 1, 2, 3 (%s)" % [numbers], numbers == [1, 2, 3])
+	# Readiness follows the simulation tick by tick, and a recharge ending flashes exactly once.
+	var follows: bool = true
+	var sword: SwordState = main.run.swords[0]
+	var watched: SwordVisual = presenter._sword_visuals[sword.get_instance_id()] as SwordVisual
+	var used: GameRun.UltimateResult = main.run.try_ultimate(0, main.run.position + Vector2(200.0, 0.0))
+	for tick: int in 5:
+		main._physics_process(GameRun.TICK_DT)
+		follows = follows and watched.is_ultimate_ready() == sword.ultimate_ready()
+	_ok("using an ultimate puts its glow out (%s)" % [used], not sword.ultimate_ready() and not watched.is_ultimate_ready() and follows and watched.ready_flashes == 0 and not await _glow_drawn(watched))
+	sword.ultimate_cooldown_left = 0.0
+	var ended: bool = false
+	for tick: int in 600:
+		main._physics_process(GameRun.TICK_DT)
+		follows = follows and watched.is_ultimate_ready() == sword.ultimate_ready()
+		ended = ended or sword.ultimate_ready()
+		if ended and tick > 30 and not (sword.phase == SwordState.Phase.ULTIMATE):
+			break
+	_ok("the glow follows ultimate_ready() every tick through use, running and recharge", follows)
+	_ok("when the ultimate becomes ready again the sword flashes exactly once (%d)" % watched.ready_flashes, watched.ready_flashes == 1 and watched.is_ultimate_ready())
+	main.queue_free()
+	await _tree.process_frame
 
 
 func _check_sword_phases(settings: SwordSpriteSettings, scene: PackedScene) -> void:

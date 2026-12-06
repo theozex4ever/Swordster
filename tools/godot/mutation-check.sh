@@ -920,6 +920,14 @@ mutate freeze-sound-lost                  scripts/audio/sfx_bank.gd "SimCue.Kind
 mutate condition-particles-lost           scripts/presentation/effects_layer.gd "		_add_condition_particles(run, dt)
 " ""
 mutate freeze-label-lost                  scripts/presentation/effects_layer.gd "\"FROZEN\", element_color(ConditionDefs.ICE)" "\"\", element_color(ConditionDefs.ICE)"
+mutate pips-poison-single-stack-shown       scripts/presentation/placeholder_enemy_visual.gd "	if _conditions.poison_stacks >= PIP_MIN_STACKS:" "	if _conditions.poison_stacks > 0:"
+mutate pips-chill-single-stack-shown        scripts/presentation/placeholder_enemy_visual.gd "	elif _conditions.chilled and _conditions.chill_stacks >= PIP_MIN_STACKS:" "	elif _conditions.chilled:"
+mutate pips-threshold-raised                scripts/presentation/placeholder_enemy_visual.gd "PIP_MIN_STACKS: int = 2" "PIP_MIN_STACKS: int = 3"
+mutate pips-burning-hidden                  scripts/presentation/placeholder_enemy_visual.gd "		pips.append({\"element\": &\"fire\", \"color\": FIRE_COLOR, \"count\": 1})" "		pass"
+mutate pips-frozen-hidden                   scripts/presentation/placeholder_enemy_visual.gd "		pips.append({\"element\": &\"frozen\", \"color\": ICE_COLOR, \"count\": 1})" "		pass"
+mutate pips-frozen-also-shows-chill         scripts/presentation/placeholder_enemy_visual.gd "	elif _conditions.chilled and _conditions.chill_stacks >= PIP_MIN_STACKS:" "	if _conditions.chilled and _conditions.chill_stacks >= PIP_MIN_STACKS:"
+mutate pips-poison-stacks-not-counted       scripts/presentation/placeholder_enemy_visual.gd "\"count\": _conditions.poison_stacks})" "\"count\": 1})"
+mutate pips-not-drawn                       scripts/presentation/placeholder_enemy_visual.gd "	var pips: Array[Dictionary] = condition_pips()" "	var pips: Array[Dictionary] = []"
 # --- Warden and Maelstrom (slice #13)
 mutate warden-key-renamed                           scripts/sim/sword_defs.gd "const WARDEN: StringName = &\"blade\"" "const WARDEN: StringName = &\"warden\""
 mutate warden-damage                                scripts/sim/sword_defs.gd "WARDEN_DAMAGE: float = 17.0" "WARDEN_DAMAGE: float = 18.0"
@@ -2673,6 +2681,36 @@ mutate warden-sweep-bent-by-the-animation           scripts/presentation/texture
 			if sword.spec.type_id == SwordDefs.WARDEN and sword.phase == SwordState.Phase.STRIKE:
 				sword.sweep_to += 0.0002
 	var attacking"
+mutate ready-flashes-on-load                        scripts/presentation/sword_visual.gd "	var became_ready: bool = _ready_known and is_ready and not _ultimate_ready" "	var became_ready: bool = is_ready and not _ultimate_ready"
+mutate ready-flashes-every-tick                     scripts/presentation/sword_visual.gd "	var became_ready: bool = _ready_known and is_ready and not _ultimate_ready" "	var became_ready: bool = _ready_known and is_ready"
+mutate ready-never-flashes                          scripts/presentation/sword_visual.gd "	if became_ready:" "	if false:"
+mutate ready-flash-invisible                        scripts/presentation/sword_visual.gd "READY_FLASH_ALPHA: float = 0.45" "READY_FLASH_ALPHA: float = 0.0"
+mutate ready-flash-never-fades                      scripts/presentation/sword_visual.gd "	_ready_flash = maxf(0.0, _ready_flash - GameRun.TICK_DT / READY_FLASH_TIME)" "	_ready_flash = _ready_flash"
+mutate ready-glow-has-no-steady-level               scripts/presentation/sword_visual.gd "READY_GLOW_ALPHA: float = 0.4" "READY_GLOW_ALPHA: float = 0.0"
+mutate ready-glow-without-readiness                 scripts/presentation/sword_visual.gd "	return READY_GLOW_ALPHA + READY_FLASH_ALPHA * _ready_flash if _ultimate_ready else 0.0" "	return READY_GLOW_ALPHA + READY_FLASH_ALPHA * _ready_flash"
+mutate ready-state-always-ready                     scripts/presentation/sword_visual.gd "	_ultimate_ready = is_ready" "	_ultimate_ready = true"
+mutate ready-glow-hidden-on-textured                scripts/presentation/textured_sword_visual.gd "	_ready_glow.modulate = Color(READY_COLOR, ready_glow_alpha())" "	_ready_glow.modulate = Color(READY_COLOR, 0.0)"
+mutate ready-glow-always-on-textured                scripts/presentation/textured_sword_visual.gd "	_ready_glow.modulate = Color(READY_COLOR, ready_glow_alpha())" "	_ready_glow.modulate = Color(READY_COLOR, 0.3)"
+mutate ready-glow-takes-the-element-colour          scripts/presentation/textured_sword_visual.gd "	_ready_glow.modulate = Color(READY_COLOR, ready_glow_alpha())" "	_ready_glow.modulate = Color(_tint, ready_glow_alpha())"
+mutate ready-glow-not-drawn-on-placeholder          scripts/presentation/placeholder_sword_visual.gd "	if ready_alpha > 0.0:" "	if false:"
+mutate ready-glow-always-on-placeholder             scripts/presentation/placeholder_sword_visual.gd "	if ready_alpha > 0.0:" "	if ready_alpha > -1.0:"
+mutate slot-badge-number-off-by-one                 scripts/presentation/sword_visual.gd "	return _slot + 1 if _slot >= 0 else 0" "	return _slot"
+mutate slot-never-recorded                          scripts/presentation/sword_visual.gd "	if slot != _slot:" "	if false:"
+mutate slot-badge-stuck-on-textured                 scripts/presentation/textured_sword_visual.gd "		_badge.show_number(slot + 1 if slot >= 0 else 0)" "		_badge.show_number(1)"
+mutate slot-badge-stuck-on-placeholder              scripts/presentation/placeholder_sword_visual.gd "-> void:
+	_badge.show_number(slot + 1 if slot >= 0 else 0)" "-> void:
+	_badge.show_number(1)"
+mutate slot-badge-never-shown                       scripts/presentation/sword_badge.gd "	visible = number > 0" "	visible = false"
+mutate slot-badge-never-drawn                       scripts/presentation/sword_badge.gd "	if number <= 0:" "	if true:"
+mutate slot-badge-not-added-on-textured             scripts/presentation/textured_sword_visual.gd "	add_child(_badge)" "	pass"
+mutate slot-badge-in-the-wrong-place                scripts/presentation/textured_sword_visual.gd "	_badge.position = Vector2(0.0, -_lift) - SimMath.polar(_angle, butt * BADGE_BACK)" "	_badge.position = Vector2(0.0, -_lift) - SimMath.polar(_angle, butt * BADGE_BACK * 8.0)"
+mutate presenter-slot-not-told                      scripts/presentation/run_presenter.gd "		visual.apply_slot(slot)" "		visual.apply_slot(-1)"
+mutate presenter-slot-index-stuck                   scripts/presentation/run_presenter.gd "		visual.apply_slot(slot)" "		visual.apply_slot(0)"
+mutate presenter-readiness-not-told                 scripts/presentation/run_presenter.gd "		visual.apply_ultimate_ready(sword.ultimate_ready())" "		visual.apply_ultimate_ready(true)"
+mutate presenter-drops-get-a-badge                  scripts/presentation/run_presenter.gd "		visual.apply_hover(SwordDefs.length_of(pickup.spec) * 0.6 + sin(phase * 3.0) * 3.0)
+" "		visual.apply_hover(SwordDefs.length_of(pickup.spec) * 0.6 + sin(phase * 3.0) * 3.0)
+		visual.apply_slot(0)
+"
 
 # --- Render rates, the combined fight and the state digest (slice #41)
 # Presentation-side bugs the fight must show at some frame rate: each adds, per rendered frame, something the bare simulation never does.

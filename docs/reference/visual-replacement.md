@@ -18,6 +18,15 @@ the Godot simulation itself, played with the default look.
 - Cues reaching the picture: logical position, facing, moving, invulnerable blink, dead; sword type (sheet), element (tint),
   rarity (size factor and glow colour, the element's for Common), attack phase (clip, brightening on a strike), idle / attack
   lift, hover for a lying drop, a Colossus's altitude and shadow, the swap flash.
+- **Readability cues** (issue #60, `SwordVisual.apply_slot` and `apply_ultimate_ready`, shared by the `placeholder`, `sprites`
+  and `textured` looks; a lying sword is never told either, so a drop wears neither): the slot's number (1-3, matching the key and the
+  HUD card) in white on a dark disc at the hilt (`SwordBadge`, upright whatever way the blade points; it follows the slot through a
+  swap), and a steady soft pale-gold glow while the slot's ultimate is ready (`SwordState.ultimate_ready()`), brighter for one
+  0.4 s flash at the moment it becomes ready (never on first sight, never again while it stays ready). The glow is deliberately
+  not the element's or the rarity's colour, so those keep their meaning. The HUD card keeps its recharge bar and status text.
+  Condition pips over enemies show burning and frozen always and poison / chill only from 2 stacks
+  ([elemental-conditions.md](elemental-conditions.md)). The badge, the ready glow and the new pip rule are **deliberate departures from the
+  prototype** (it has none of the first two and drew a pip for a single stack); every other colour and timing is unchanged.
 - No animation callback can reach the run: a clip that runs out only emits `clip_finished`, which nothing in gameplay connects to.
 
 ## How the checks prove it (`visual_replacement_checks.gd`, group `visual_replacement`)
@@ -29,6 +38,7 @@ the Godot simulation itself, played with the default look.
 | The replacement is actually drawn | Every tick of every textured fight and hostile variant, the textured actor and each equipped sword are visible in the tree and each of their sprites (actor body and shadow; sword blade, glow and shadow) has a texture with a non-empty frame, an effective opacity above nil (its `self_modulate`, its `modulate` and every ancestor's `modulate`), a non-nil global scale, a draw order above the arena floor (effective z index, then tree order, on the floor's canvas layer; the sword also over the ground marks) and its own origin where the simulation puts it (within the height it is lifted to). Every lying sword, every tick, is drawn exactly when the simulation's blink says it is not in the hidden half of its expiry blink, in every hostile variant too; the drops fight must show well over a hundred such sword-ticks. The same holds for the 36 sword combinations and the actor in the cue checks. |
 | The simulation is blind to visuals | No `res://scripts/sim` script names a visual, sprite, texture, presenter, animation or clip callback. |
 | Cues reach the picture | 36 sword combinations (4 types x 3 elements x 3 rarities), phases, lift, hover, altitude, flash, actor facing / moving / blink / dead, clip looping and finishing. |
+| Readability cues (#60) | For each of the `placeholder`, `sprites` and `textured` sword scenes: no badge until told a slot; the badge shows 1 / 3 and is drawn; a Rare ice sword keeps its element tint; ready on first sight glows steadily with no flash; the glow is out while recharging; becoming ready flashes once, brighter than the steady level; staying ready never flashes again and settles to the steady level; using the ultimate puts it out; each new transition flashes once more. In the arena: slot badges 1-3, none on drops, the swapped-in sword's badge reads its slot, and the glow follows `ultimate_ready()` every tick through use, running and recharge, flashing exactly once when the recharge ends (not on load). Pips: `elemental_condition_checks.gd`. |
 | Selection | Default look, unknown names, case, launch-option parsing, every scene loads, Main swaps all three views on `visuals`, a restart frees and redraws. |
 
 110 mutations in `tools/godot/mutation-check.sh` (section `Visual replacement (slice #21)`) break each of these, including two in which a
@@ -51,8 +61,13 @@ ZIP (SHA256SUMS verified) under Wine 11 on an isolated Xvfb display, `Swordster.
 | Alignment: the player's body sits on the centre of the Tab attack-range circles; three swords of the default loadout (Fang poison, Warden ice, Colossus fire) turn about their guards | [web-textured-ranges-alignment.png](visual-replacement/web-textured-ranges-alignment.png) |
 | Phase cues and ultimates: Maelstrom ACTIVE (ice), Cataclysm field, lifted Colossus | [web-textured-ultimates.png](visual-replacement/web-textured-ultimates.png) |
 | Element and rarity: swords of every type lying and carried, gold Mythic and blue Rare glows, fire / ice / poison tints | [web-textured-drops-element-rarity.png](visual-replacement/web-textured-drops-element-rarity.png) |
+| Readability (#60, default `sprites` look, `?encounter=conditions`, build `20261206-110346-0121ba3ed-dirty`): slot badges 1-3 at the hilts; swords 1 and 3 ready and softly glowing, sword 2 recharging (6s on its card) and unlit | [web-sprites-slot-badges-ready-glow.png](visual-replacement/web-sprites-slot-badges-ready-glow.png) |
+| Readability in a fight: badges over the swords, a frozen-and-burning husk with its pips over the health bar | [web-sprites-slot-badges-and-pips-fight.png](visual-replacement/web-sprites-slot-badges-and-pips-fight.png) |
 | After swaps into all slots, a Mythic card | [web-textured-swap-mythic-card.png](visual-replacement/web-textured-swap-mythic-card.png) |
 | Shipped Windows build under Wine | [wine-shipped-textured-mythic-card.png](visual-replacement/wine-shipped-textured-mythic-card.png), [wine-shipped-textured-drops.png](visual-replacement/wine-shipped-textured-drops.png) |
+
+The older screenshots above predate #60 and were not regenerated: their swords show no badge or ready glow (a deliberate departure, see
+"Readability cues"). The `placeholder` and `textured` looks implement the same three cues (checked headlessly) but were not captured.
 
 **What this does not show:** input in a Windows build (that belongs to the deferred device matrix, #6 / #22); final art (these are
 placeholders); the Wine run has no player input, so the player stands still. Existing reference captures and screenshots are untouched.

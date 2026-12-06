@@ -4,7 +4,9 @@ extends SwordVisual
 ## rarity says and ringed by a glow in the rarity's colour (the element's for a Common sword), riding above a ground
 ## shadow. The attack phase picks the clip (idle, windup, strike, recover, ultimate) and a striking blade brightens. A
 ## sword lying in the arena hovers point-down; a Colossus is drawn as high as the run reports. Everything it reads is a
-## logical pose or cue handed in by the run; texture size, pivot, orientation and clips come from `SwordSpriteSettings`,
+## logical pose or cue handed in by the run; an equipped sword also wears its slot number on a dark disc at the hilt
+## (`SwordBadge`) and a soft pale-gold glow while its ultimate is ready (brighter for one flash when it becomes ready), a
+## dropped sword neither; texture size, pivot, orientation and clips come from `SwordSpriteSettings`,
 ## and nothing here can reach back into the run (ADR 0003).
 
 ## Emitted when a clip that does not loop has shown all its frames (cosmetic: nothing in gameplay connects to it).
@@ -14,6 +16,8 @@ const TICK: float = 1.0 / 60.0
 ## How much the glow lights up for a freshly swapped-in sword, on top of its resting brightness.
 const GLOW_BASE_ALPHA: float = 0.36
 const GLOW_FLASH_ALPHA: float = 0.4
+## How far from the pivot toward the butt of the art the slot badge sits (0.5 = halfway: the grip).
+const BADGE_BACK: float = 0.5
 
 @export var settings: SwordSpriteSettings
 
@@ -23,6 +27,8 @@ var clips_finished: int = 0
 ## The sprites exist once the visual is in the tree (a scene that is only instantiated owns none).
 var _shadow: Sprite2D = null
 var _glow: Sprite2D = null
+var _ready_glow: Sprite2D = null
+var _badge: SwordBadge = null
 var _blade: Sprite2D = null
 var _art: SpriteArt = null
 var _player: SpriteClipPlayer = SpriteClipPlayer.new()
@@ -42,19 +48,27 @@ var _resting: bool = false
 func _ready() -> void:
 	_shadow = Sprite2D.new()
 	_glow = Sprite2D.new()
+	_ready_glow = Sprite2D.new()
 	_blade = Sprite2D.new()
+	_badge = SwordBadge.new()
 	_shadow.name = "Shadow"
 	_glow.name = "Glow"
+	_ready_glow.name = "ReadyGlow"
 	_blade.name = "Blade"
 	add_child(_shadow)
 	add_child(_glow)
+	add_child(_ready_glow)
 	add_child(_blade)
+	add_child(_badge)
+	if _slot >= 0:
+		_badge.show_number(_slot + 1)
 	if settings == null:
 		push_error("TexturedSwordVisual has no settings")
 		return
 	_lift = settings.lift_idle
 	settings.shadow.configure(_shadow)
 	_shadow.position = Vector2(0.0, 6.0)
+	settings.glow.configure(_ready_glow)
 	_player.play(settings.idle_clip)
 	_layout()
 
@@ -69,6 +83,15 @@ func glow_sprite() -> Sprite2D:
 
 func shadow_sprite() -> Sprite2D:
 	return _shadow
+
+
+func ready_glow_sprite() -> Sprite2D:
+	return _ready_glow
+
+
+## The slot badge (checks read it).
+func badge_node() -> SwordBadge:
+	return _badge
 
 
 ## The element's tint under these settings (white for an unknown element).
@@ -119,6 +142,15 @@ func _on_hover(height: float) -> void:
 	_hover = height
 
 
+func _on_slot(slot: int) -> void:
+	if _badge != null:
+		_badge.show_number(slot + 1 if slot >= 0 else 0)
+
+
+func _on_ultimate_ready(_is_ready: bool) -> void:
+	_layout()
+
+
 func _on_pose(angle: float, phase: int) -> void:
 	_angle = angle
 	_phase = phase
@@ -160,6 +192,14 @@ func _layout() -> void:
 	_glow.position = Vector2(0.0, -_lift)
 	_glow.scale = glow_art.visual_scale * (length * 1.5 / glow_across)
 	_glow.modulate = Color(_glow_tint, GLOW_BASE_ALPHA + GLOW_FLASH_ALPHA * _flash)
+	# While the ultimate is ready a soft pale-gold glow sits just inside the rarity ring (brighter for one flash when it
+	# becomes ready); it is not drawn at all otherwise. The element's tint and the rarity ring are left alone.
+	_ready_glow.position = Vector2(0.0, -_lift)
+	_ready_glow.scale = glow_art.visual_scale * (length * 1.2 / glow_across)
+	_ready_glow.modulate = Color(READY_COLOR, ready_glow_alpha())
+	# The badge rides the hilt: halfway from the pivot to the butt of the art, upright.
+	var butt: float = maxf(_art.frame_size().y - _art.pivot.y, 0.0) * _art.visual_scale.y * _rarity_size
+	_badge.position = Vector2(0.0, -_lift) - SimMath.polar(_angle, butt * BADGE_BACK)
 	# The shadow stays on the ground; a high Colossus shrinks and fades it.
 	var high: float = clampf(_altitude / 260.0, 0.0, 1.0) if _colossus else 0.0
 	_shadow.scale = settings.shadow.visual_scale * (1.0 if not _colossus else lerpf(1.6, 0.8, high))
