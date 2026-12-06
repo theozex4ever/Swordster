@@ -63,11 +63,20 @@ ZIP (SHA256SUMS verified) under Wine 11 on an isolated Xvfb display, `Swordster.
 | Element and rarity: swords of every type lying and carried, gold Mythic and blue Rare glows, fire / ice / poison tints | [web-textured-drops-element-rarity.png](visual-replacement/web-textured-drops-element-rarity.png) |
 | Readability (#60, default `sprites` look, `?encounter=conditions`, build `20261206-110346-0121ba3ed-dirty`): slot badges 1-3 at the hilts; swords 1 and 3 ready and softly glowing, sword 2 recharging (6s on its card) and unlit | [web-sprites-slot-badges-ready-glow.png](visual-replacement/web-sprites-slot-badges-ready-glow.png) |
 | Readability in a fight: badges over the swords, a frozen-and-burning husk with its pips over the health bar | [web-sprites-slot-badges-and-pips-fight.png](visual-replacement/web-sprites-slot-badges-and-pips-fight.png) |
+| Readability, `sprites` look, the default loadout Fang / Warden / Colossus (no encounter in the address, Tab ranges on, build `20261206-111320-9e08f3f64`): badges 1, 2, 3 on the three blades | [web-sprites-slot-badges-fang-warden-colossus.png](visual-replacement/web-sprites-slot-badges-fang-warden-colossus.png) |
+| Readability, `sprites` look, `?encounter=pike` (three Pikes): badges 2 and 3 over the Pike sprites, the ready ones glowing, sword 2 in its ACTIVE Skewer | [web-sprites-slot-badges-pike.png](visual-replacement/web-sprites-slot-badges-pike.png) |
+| Readability, `placeholder` look (`?visuals=placeholder`), default loadout Fang / Warden / Colossus, Tab ranges on: badges 1, 2, 3 on the drawn blades, all three ultimates ready and glowing | [web-placeholder-slot-badges-fang-warden-colossus.png](visual-replacement/web-placeholder-slot-badges-fang-warden-colossus.png) |
+| Readability, `placeholder` look, `?encounter=pike&visuals=placeholder`: badges 2 and 3 over the drawn Pikes, a ready glow, a Skewer ACTIVE | [web-placeholder-slot-badges-pike.png](visual-replacement/web-placeholder-slot-badges-pike.png) |
+| Readability in a fight, `placeholder` look, `?encounter=conditions&visuals=placeholder`: a badge on a Fang amid burning and poisoned husks, their pips over the health bars | [web-placeholder-badges-and-pips-fight.png](visual-replacement/web-placeholder-badges-and-pips-fight.png) |
 | After swaps into all slots, a Mythic card | [web-textured-swap-mythic-card.png](visual-replacement/web-textured-swap-mythic-card.png) |
 | Shipped Windows build under Wine | [wine-shipped-textured-mythic-card.png](visual-replacement/wine-shipped-textured-mythic-card.png), [wine-shipped-textured-drops.png](visual-replacement/wine-shipped-textured-drops.png) |
 
 The older screenshots above predate #60 and were not regenerated: their swords show no badge or ready glow (a deliberate departure, see
-"Readability cues"). The `placeholder` and `textured` looks implement the same three cues (checked headlessly) but were not captured.
+"Readability cues"). The #60 screenshots were taken with `tools/godot/web-encounter-capture.mjs` (`VISUALS=placeholder SCENARIO=converge|pike|conditions`;
+`SCENARIO=converge|pike` without `VISUALS` for `sprites`) against the Web bundle of build `20261206-111320-9e08f3f64` (commit `9e08f3f64`, clean tree), headless Chromium, software WebGL.
+All four sword types are shown wearing a badge, in both the `placeholder` and the `sprites` look: Fang, Warden and Colossus in the default loadout, Pike in the pike
+encounter (three Pikes). A frame holds three swords at most (three slots), so no single capture holds all four. The `textured` look implements the same three cues
+(checked headlessly, with a Warden spec in each look) but was not captured again for #60; its older screenshots above predate the cues.
 
 **What this does not show:** input in a Windows build (that belongs to the deferred device matrix, #6 / #22); final art (these are
 placeholders); the Wine run has no player input, so the player stands still. Existing reference captures and screenshots are untouched.
