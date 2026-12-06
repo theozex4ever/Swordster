@@ -22,6 +22,29 @@ the first manual upload/check gate (#6).
   anonymous/no-login requirement. Browser play and the free Windows download stay required, with
   no payment. The page's exact visibility/access configuration was not supplied.
 
+## Owner retest of the sprite build for #22 (2026-11-29)
+
+Build `20261130-035047-bea811bc9`, source commit `bea811bc9794fa87c929ee89896f4de5de2c8376`
+(`main` after PR #55: weapon sprites, base map), built locally with `./build-godot.sh` on a clean
+tree (`dirty=false`, 2360 checks passed) and uploaded by hand with [`itchio-setup.md`](itchio-setup.md).
+
+| Field | Value |
+|---|---|
+| Windows ZIP uploaded: name and bytes | `Swordster-20261130-035047-bea811bc9-windows.zip`, 39,591,010 bytes (byte-identical to `dist/<BUILD_ID>/`) |
+| Web ZIP uploaded: name and bytes | `Swordster-20261130-035047-bea811bc9-web.zip`, 10,745,268 bytes, 11 entries, `index.html` at top level |
+| Web ZIP contents verified against the pair's `SHA256SUMS` | PASS (`10 files listed, 0 problems`; manifest identical to the pair's Web manifest) |
+| Both uploads come from the same `dist/<BUILD_ID>/`? | yes |
+| Old manual uploads (`20261116-121017-92c0c6f19`) removed from the page | yes (owner-reported) |
+| Result | the owner reported both channels live and the tests done, "all working as intended build wise", with rough edges still to work on, as expected; no blockers |
+
+- The ZIP rows were observed by the agent that built and packaged the pair. The result row is
+  **owner-reported and aggregate**: no device or browser versions, timings, frame times or per-row
+  results were supplied, so the per-target tables below stay as they are. Do not fill them in from
+  this report.
+- The rough edges are gameplay and presentation follow-ups, not delivery blockers.
+- This does not cover the rest of #22: named reference devices and frame-time measurements, the
+  20-minute soak and restarts, and the hosted publish/rollback rehearsal (last section).
+
 The per-target tables below are the #6 template. They describe the arena-only slice of that time
 (see the dated note in `itchio-setup.md`, "Required interaction procedures"). Copy them for a
 retest rather than editing the #6 record.
