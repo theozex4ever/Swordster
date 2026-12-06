@@ -346,8 +346,40 @@ mutate no-diagonal-clamp    scripts/sim/game_run.gd  "command.axis.limit_length(
 mutate no-wall-clamp        scripts/sim/game_run.gd  "	position = position.clamp(inner.position, inner.end)" "	position = position + Vector2.ZERO"
 # --- Fang survival loop (slice #8)
 mutate dash-no-cooldown     scripts/sim/game_run.gd  "dash_cooldown_left = DASH_COOLDOWN" "dash_cooldown_left = 0.0"
-mutate dash-while-dead      scripts/sim/game_run.gd  "if paused or dead or dash_cooldown_left > 0.0:" "if paused or dash_cooldown_left > 0.0:"
-mutate dash-while-paused    scripts/sim/game_run.gd  "if paused or dead or dash_cooldown_left > 0.0:" "if dead or dash_cooldown_left > 0.0:"
+mutate dash-while-dead      scripts/sim/game_run.gd  "	if paused or dead:
+		return
+	if dash_cooldown_left > 0.0:" "	if paused:
+		return
+	if dash_cooldown_left > 0.0:"
+mutate dash-while-paused    scripts/sim/game_run.gd  "	if paused or dead:
+		return
+	if dash_cooldown_left > 0.0:" "	if dead:
+		return
+	if dash_cooldown_left > 0.0:"
+mutate dash-buffer-off      scripts/sim/game_run.gd  "		if dash_cooldown_left <= DASH_BUFFER:
+			dash_buffered = true" "		if false:
+			dash_buffered = true"
+mutate dash-buffer-any-press scripts/sim/game_run.gd "		if dash_cooldown_left <= DASH_BUFFER:
+			dash_buffered = true" "		if true:
+			dash_buffered = true"
+mutate dash-buffer-wider    scripts/sim/game_run.gd  "const DASH_BUFFER: float = 0.1" "const DASH_BUFFER: float = 0.1 + TICK_DT"
+mutate dash-buffer-narrower scripts/sim/game_run.gd  "const DASH_BUFFER: float = 0.1" "const DASH_BUFFER: float = 0.1 - TICK_DT"
+mutate dash-buffer-never-fires scripts/sim/game_run.gd "	if dash_buffered and dash_cooldown_left <= 0.0:" "	if false:"
+mutate dash-buffer-fires-a-tick-early scripts/sim/game_run.gd "	if dash_buffered and dash_cooldown_left <= 0.0:" "	if dash_buffered and dash_cooldown_left <= GameRun.TICK_DT:"
+mutate dash-buffer-kept-after-firing scripts/sim/game_run.gd "		dash_buffered = false
+		_dash()" "		_dash()"
+mutate dash-buffer-kept-on-pause scripts/sim/game_run.gd "			paused = true
+			dash_buffered = false" "			paused = true"
+mutate dash-buffer-kept-on-toggle scripts/sim/game_run.gd "			paused = not paused
+			dash_buffered = false" "			paused = not paused"
+mutate dash-buffer-kept-on-death scripts/sim/game_run.gd "		dead = true
+		dash_buffered = false" "		dead = true"
+mutate dash-buffer-kept-on-restart scripts/sim/game_run.gd "	dash_cooldown_left = 0.0
+	dash_buffered = false" "	dash_cooldown_left = 0.0"
+mutate dash-buffer-fires-after-iframes scripts/sim/game_run.gd "		_dash()
+	iframes = maxf(0.0, iframes - dt)" "		_dash()
+		iframes += dt
+	iframes = maxf(0.0, iframes - dt)"
 mutate dash-no-iframes      scripts/sim/game_run.gd  "iframes = maxf(iframes, DASH_IFRAMES)" "iframes = iframes"
 mutate hurt-no-iframes      scripts/sim/game_run.gd  "iframes = HURT_IFRAMES" "iframes = 0.0"
 mutate contact-ignores-iframes scripts/sim/game_run.gd "if iframes > 0.0 or dead:" "if dead:"

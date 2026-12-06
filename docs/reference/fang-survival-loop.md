@@ -86,6 +86,10 @@ Line numbers refer to `game/main.py` at this repository's base commit.
 Aliases Space, Left Shift, Right Shift (Godot reports both Shift keys as one key).
 Speed 1000 px/s for 0.14 s (9 ticks at 60 Hz), cooldown 0.65 s, invulnerability
 0.24 s, direction = held movement else facing, refused while paused or dead.
+**The port adds a dash buffer** (issue #59, exception 11): a press in the last 0.1 s
+of the cooldown is not dropped but fires on the tick the dash is ready. The gating
+rows below still hold *at the press*: 0.6 and 0.64 s are refused when pressed, and
+now dash at 0.65 s.
 
 | Case | Reference |
 |---|---|
@@ -255,6 +259,14 @@ Each is a scope decision of slice #8, not a rebalance.
    offset, damage-number jitter) never uses it.
 10. **Rendering is not a gate.** Placeholder visuals follow the logical pose; the
     prototype's particles, trails, glow and vignette are not reproduced.
+11. **Dash buffer (issue #59, design direction S5).** The prototype drops every
+    dash press made while the 0.65 s cooldown runs. The port remembers a press made
+    in the cooldown's last 0.1 s (`GameRun.DASH_BUFFER`) and fires it on the first
+    tick the cooldown reaches zero, in the movement direction held at that tick. It
+    is one dash however many presses fall in the window. Earlier presses are dropped
+    as before, and pausing, dying or restarting forgets a remembered press. The touch
+    DASH button sends the same command, so it behaves the same way. Checked by the
+    `survival: dash buffer (#59)` group.
 
 ## Validation
 

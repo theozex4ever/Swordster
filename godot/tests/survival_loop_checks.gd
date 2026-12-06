@@ -38,6 +38,7 @@ func run_all() -> void:
 	_check.call("reference file parses", not _ref.is_empty())
 	_check_movement_and_camera()
 	_check_dash()
+	_check_dash_buffer()
 	_check_damage_and_death()
 	_check_restart_rules()
 	_check_time_scales()
@@ -251,6 +252,86 @@ func _check_dash() -> void:
 
 
 # ---------------------------------------------------- damage, death, R
+# ------------------------------------------------------------ dash buffer
+## Issue #59, a deliberate departure from the prototype: a press in the last
+## DASH_BUFFER seconds of the cooldown is remembered and fires on the first tick the
+## dash is ready, in the direction held then. Earlier presses are still dropped.
+func _check_dash_buffer() -> void:
+	print("survival: dash buffer (#59)")
+	# The window is the issue's 0.1 s, written out so a changed DASH_BUFFER is caught.
+	var window: float = 0.1
+	# A press with no cooldown left still dashes at once, with nothing remembered.
+	var instant: GameRun = GameRun.new(_plain())
+	instant.apply(GameCommand.dash())
+	_ok("a press with the dash ready dashes at once and remembers nothing", instant.dash_left > 0.0 and not instant.dash_buffered)
+
+	# A press exactly DASH_BUFFER before the dash is ready fires on the tick the cooldown reaches zero.
+	var early: GameRun = _cooling(window)
+	var control: GameRun = _cooling(window)
+	early.apply(GameCommand.dash())
+	_ok("a press %.2fs before the dash is ready is remembered, not dashed" % window, early.dash_buffered and early.dash_left == 0.0)
+	var ready_tick: int = 0
+	while control.dash_cooldown_left > 0.0 and ready_tick < 60:
+		control.step()
+		ready_tick += 1
+	var fired: Array[int] = _cue_ticks(early, SimCue.Kind.DASH, 60)
+	_ok("the remembered press fires on the tick the cooldown reaches zero (tick %d), once" % ready_tick, fired == [ready_tick], str(fired))
+	var fired_run: GameRun = _cooling(window)
+	fired_run.apply(GameCommand.dash())
+	_steps(fired_run, ready_tick)
+	_ok("the buffered dash is a whole dash: speed, cooldown, invulnerability, nothing left remembered", _near(fired_run.velocity.length(), GameRun.DASH_SPEED, VELOCITY_TOL) and _near(fired_run.dash_cooldown_left, GameRun.DASH_COOLDOWN, SCALAR_TOL) and _near(fired_run.iframes, GameRun.DASH_IFRAMES - GameRun.TICK_DT, SCALAR_TOL) and not fired_run.dash_buffered, "v %s cd %f if %f" % [fired_run.velocity, fired_run.dash_cooldown_left, fired_run.iframes])
+
+	# One tick earlier than the window: dropped, as in the prototype.
+	var too_early: GameRun = _cooling(window + GameRun.TICK_DT)
+	too_early.apply(GameCommand.dash())
+	_ok("a press one tick before the window is dropped", not too_early.dash_buffered)
+	_ok("and never dashes later", _cue_ticks(too_early, SimCue.Kind.DASH, 60).is_empty())
+
+	# The direction is the one held when it fires, not at the press.
+	var turned: GameRun = _cooling(0.05)
+	turned.apply(GameCommand.move_axis(Vector2.RIGHT))
+	turned.apply(GameCommand.dash())
+	turned.apply(GameCommand.move_axis(Vector2.UP))
+	_cue_ticks(turned, SimCue.Kind.DASH, 10)
+	_ok("the buffered dash goes where movement is held when it fires", _near_v(turned.velocity.normalized(), Vector2.UP, 0.01), str(turned.velocity))
+
+	# Two presses in the window give one dash.
+	var twice: GameRun = _cooling(0.08)
+	twice.apply(GameCommand.dash())
+	twice.step()
+	twice.apply(GameCommand.dash())
+	_ok("two presses in the window give exactly one dash", _cue_ticks(twice, SimCue.Kind.DASH, 60).size() == 1)
+
+	# Pausing, dying and restarting forget a remembered press.
+	var paused: GameRun = _cooling(0.05)
+	paused.apply(GameCommand.dash())
+	paused.apply(GameCommand.pause())
+	_ok("pausing forgets a remembered press", not paused.dash_buffered)
+	paused.apply(GameCommand.resume())
+	_ok("and no dash follows the resume", _cue_ticks(paused, SimCue.Kind.DASH, 30).is_empty())
+	var toggled: GameRun = _cooling(0.05)
+	toggled.apply(GameCommand.dash())
+	toggled.apply(GameCommand.toggle_pause())
+	toggled.apply(GameCommand.toggle_pause())
+	_ok("pausing by toggle forgets it too", not toggled.dash_buffered and _cue_ticks(toggled, SimCue.Kind.DASH, 30).is_empty())
+	var dying: GameRun = _cooling(0.05)
+	dying.apply(GameCommand.dash())
+	dying.hurt_player(int(GameRun.PLAYER_MAX_HP), dying.position + Vector2.RIGHT * 10.0)
+	_ok("dying forgets a remembered press", dying.dead and not dying.dash_buffered)
+	_ok("and a dead player never dashes", _cue_ticks(dying, SimCue.Kind.DASH, 60).is_empty())
+	var restarted: GameRun = _cooling(0.05)
+	restarted.apply(GameCommand.dash())
+	restarted.apply(GameCommand.restart())
+	_ok("restarting forgets a remembered press", not restarted.dash_buffered and _cue_ticks(restarted, SimCue.Kind.DASH, 30).is_empty())
+
+
+## A plain run whose dash has `left` seconds of cooldown to go.
+func _cooling(left: float) -> GameRun:
+	var run: GameRun = GameRun.new(_plain())
+	run.dash_cooldown_left = left
+	return run
+
+
 func _park_husk(run: GameRun) -> void:
 	run.enemies[0].position = run.position + Vector2(20.0, 0.0)
 	run.enemies[0].stun = 0.0

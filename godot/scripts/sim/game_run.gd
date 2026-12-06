@@ -44,6 +44,9 @@ const DASH_SPEED: float = 1000.0
 const DASH_TIME: float = 0.14
 const DASH_COOLDOWN: float = 0.65
 const DASH_IFRAMES: float = 0.24
+## A dash press this close to the end of the cooldown is remembered and fires on the
+## first tick the dash is ready (issue #59; the prototype drops every early press).
+const DASH_BUFFER: float = 0.1
 
 const HURT_IFRAMES: float = 0.8
 const HURT_KNOCKBACK: float = 420.0
@@ -176,6 +179,9 @@ var dead: bool = false
 var iframes: float = 0.0
 var dash_left: float = 0.0
 var dash_cooldown_left: float = 0.0
+## A dash pressed in the last DASH_BUFFER seconds of the cooldown, waiting for the
+## dash to be ready. Pausing, dying and restarting forget it.
+var dash_buffered: bool = false
 ## Gameplay seconds until Converge may be commanded again (prototype `converge_cd`).
 var converge_cooldown_left: float = 0.0
 ## Gameplay seconds since the player died.
@@ -259,10 +265,12 @@ func apply(command: GameCommand) -> void:
 			_move_input = command.axis.limit_length(1.0)
 		GameCommand.Kind.PAUSE:
 			paused = true
+			dash_buffered = false
 		GameCommand.Kind.RESUME:
 			paused = false
 		GameCommand.Kind.TOGGLE_PAUSE:
 			paused = not paused
+			dash_buffered = false
 		GameCommand.Kind.DASH:
 			_try_dash()
 		GameCommand.Kind.RESTART:
@@ -409,9 +417,20 @@ func auto_aim() -> Vector2:
 	return position + facing * AUTO_AIM_AHEAD
 
 
+## A press while the cooldown runs is dropped, unless it comes in the cooldown's last
+## DASH_BUFFER seconds: then it waits in `dash_buffered` for `_update_player`.
 func _try_dash() -> void:
-	if paused or dead or dash_cooldown_left > 0.0:
+	if paused or dead:
 		return
+	if dash_cooldown_left > 0.0:
+		if dash_cooldown_left <= DASH_BUFFER:
+			dash_buffered = true
+		return
+	_dash()
+
+
+## Launches the dash where movement is held now (the facing when idle).
+func _dash() -> void:
 	var heading: Vector2 = _move_input if _move_input.length_squared() > 0.0 else facing
 	velocity = heading.normalized() * DASH_SPEED
 	dash_left = DASH_TIME
@@ -492,8 +511,12 @@ func _update_player(dt: float) -> void:
 	var move: Vector2 = Vector2.ZERO if dead else _move_input
 	if move.length_squared() > 0.0:
 		facing = move.normalized()
-	iframes = maxf(0.0, iframes - dt)
 	dash_cooldown_left = maxf(0.0, dash_cooldown_left - dt)
+	# A remembered press fires as if it had arrived at the start of this tick, in today's direction.
+	if dash_buffered and dash_cooldown_left <= 0.0:
+		dash_buffered = false
+		_dash()
+	iframes = maxf(0.0, iframes - dt)
 	if dash_left > 0.0:
 		dash_left -= dt
 	else:
@@ -873,6 +896,7 @@ func hurt_player(amount: int, source: Vector2) -> void:
 	if hp <= 0.0:
 		hp = 0.0
 		dead = true
+		dash_buffered = false
 		slowmo = DEATH_SLOWMO
 		slowmo_scale = DEATH_SLOWMO_SCALE
 		death_time = 0.0
@@ -973,6 +997,7 @@ func snapshot() -> Dictionary:
 		"iframes": iframes,
 		"dash_left": dash_left,
 		"dash_cooldown_left": dash_cooldown_left,
+		"dash_buffered": dash_buffered,
 		"converge_cooldown_left": converge_cooldown_left,
 		"hitstop": hitstop,
 		"slowmo": slowmo,
@@ -1016,6 +1041,7 @@ func _reset_state() -> void:
 	iframes = 0.0
 	dash_left = 0.0
 	dash_cooldown_left = 0.0
+	dash_buffered = false
 	converge_cooldown_left = 0.0
 	death_time = 0.0
 	help_left = HELP_SECONDS
