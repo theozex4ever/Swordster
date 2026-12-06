@@ -13,7 +13,8 @@ extends RefCounted
 ## the dead, projectiles, motes, counters and the wave director. Elemental fields (issue #15) tick right
 ## after the conditions (the prototype's `update_fields` follows `update_conditions`) and call the same `afflict`;
 ## a Colossus slam is `slam`. An armed enemy's death leaves its sword lying as a `PickupState` (issue #17); the pickups
-## age after the motes, and `try_swap` (keys 1 / 2 / 3) claims the nearest one within reach. See docs/reference/fang-survival-loop.md,
+## age after the motes, and `try_swap` (a tap of key 1 / 2 / 3, released within PinSlot.HOLD_TICKS) claims the nearest one within
+## reach; a longer hold of the same key pins that slot's sword instead (issue #61, `pin_slots`, `_update_pins`). See docs/reference/fang-survival-loop.md,
 ## docs/reference/runners-brutes-crowd.md, docs/reference/spitters-projectiles-parries.md,
 ## docs/reference/viper-flurry.md, docs/reference/elemental-conditions.md and docs/reference/drops-swaps.md
 ## for the captured reference values and tolerances. Crowd and wall rules (separation, bowling, wall slams) are
@@ -94,6 +95,9 @@ const DEV_SHOVE_SHAKE: float = 0.35
 const PARRY_HITSTOP: float = 0.025
 const MAX_QUEUED_CUES: int = 256
 
+## How many sword slots there are (keys 1 / 2 / 3, Q / E / R): every one has a `PinSlot`, whether or not a sword is in it.
+const SLOT_COUNT: int = 3
+
 ## Touch aiming with no enemy: this far ahead of the player (prototype `auto_aim`).
 const AUTO_AIM_AHEAD: float = 300.0
 
@@ -123,6 +127,8 @@ enum SwapResult {
 	NO_PICKUP,
 	## The slot holds no sword.
 	NO_SWORD,
+	## The slot's key is being held (a pin): a held slot never swaps.
+	HELD,
 }
 
 ## What became of an ultimate command (`try_ultimate`).
@@ -197,6 +203,11 @@ var fields: Array[FieldState] = []
 ## The spirit swords lying in the arena (run-owned: dropped by armed enemies, or put back by a swap; cleared on restart,
 ## frozen by pause and hitstop, slowed by slow motion like everything on gameplay time).
 var pickups: Array[PickupState] = []
+## The pin state of each sword slot (issue #61): its key, the hold, the pin and its recharge. One per slot, not per sword.
+var pin_slots: Array[PinSlot] = []
+## Where the cursor was when a keyboard pin last heard of it (`GameCommand.pin_aim`), in world coordinates: every
+## keyboard pin follows it, clamped to PinSlot.RANGE from the player.
+var pin_cursor: Vector2 = Vector2.ZERO
 var director: WaveDirector
 
 # --- counters
@@ -284,6 +295,12 @@ func apply(command: GameCommand) -> void:
 				_reset_state()
 		GameCommand.Kind.SWAP:
 			try_swap(command.slot)
+		GameCommand.Kind.SLOT_PRESS:
+			_slot_press(command)
+		GameCommand.Kind.SLOT_RELEASE:
+			_slot_release(command.slot, command.cancelled)
+		GameCommand.Kind.PIN_AIM:
+			pin_cursor = command.point
 		GameCommand.Kind.DEV_SHOVE:
 			_dev_shove()
 		GameCommand.Kind.CONVERGE:
@@ -339,7 +356,8 @@ func try_ultimate(slot: int, point: Vector2) -> UltimateResult:
 
 
 ## Swaps the nearest pickup within LootDefs.PICKUP_REACH of the player (strictly closer; the first in the arena's
-## order wins a tie) into sword slot `slot` (prototype `Game.swap`). The slot gets a new sword of exactly the pickup's type,
+## order wins a tie) into sword slot `slot` (prototype `Game.swap`, which the prototype fires on the key press; here a tap fires
+## it on release, see `_slot_release`). The slot gets a new sword of exactly the pickup's type,
 ## element and rarity, which starts where the pickup lay and keeps the slot's ultimate recharge by FRACTION (see
 ## `SwordState.swapped_in`); the pickup is gone and the sword it replaces comes back as a pickup just below it, a
 ## uniform draw up to RETURN_SPREAD to either side. Refused while paused or dead and when the slot holds no
@@ -347,6 +365,8 @@ func try_ultimate(slot: int, point: Vector2) -> UltimateResult:
 func try_swap(slot: int) -> SwapResult:
 	if paused or dead:
 		return SwapResult.UNAVAILABLE
+	if slot >= 0 and slot < pin_slots.size() and pin_slots[slot].holding:
+		return SwapResult.HELD
 	var claimed: PickupState = nearest_pickup()
 	if claimed == null:
 		add_cue(SimCue.make(SimCue.Kind.SWAP_REFUSED, position))
@@ -393,6 +413,11 @@ func try_converge(point: Vector2) -> ConvergeResult:
 	var to_point: Vector2 = point - position
 	if to_point.length() > SwordDefs.CONVERGE_RANGE:
 		target = position + to_point.normalized() * SwordDefs.CONVERGE_RANGE
+	# Converge releases every pin: the swords are not held at their points while they strike the target, and every slot
+	# that had been pinned starts its recharge. A key still down stays a hold: it never swaps and does not pin again.
+	for pin: PinSlot in pin_slots:
+		if pin.window_open():
+			pin.end_window()
 	var taken: int = 0
 	for sword: SwordState in swords:
 		if sword.command(self, target):
@@ -415,6 +440,80 @@ func auto_aim() -> Vector2:
 	if nearest != null:
 		return nearest.position
 	return position + facing * AUTO_AIM_AHEAD
+
+
+## A slot key or button went down: it starts being timed (`_count_holds`) and a keyboard pin remembers the cursor. Nothing
+## else happens until it comes up or is held long enough. Ignored while paused or dead, for a slot already down and for a
+## slot number that does not exist.
+func _slot_press(command: GameCommand) -> void:
+	if paused or dead or command.slot < 0 or command.slot >= pin_slots.size():
+		return
+	var pin: PinSlot = pin_slots[command.slot]
+	if pin.down:
+		return
+	pin.down = true
+	pin.held_ticks = 0
+	pin.holding = false
+	pin.at_nearest = command.at_nearest
+	if not command.at_nearest:
+		pin_cursor = command.point
+
+
+## A slot key or button came up (or was cancelled). A tap, released before PinSlot.HOLD_TICKS ticks, swaps now (unless it was
+## cancelled); a hold has been a pin since it was decided and only ends it, never swapping. A slot that is not down ignores it
+## (a stray release after a restart, say).
+func _slot_release(slot: int, cancelled: bool) -> void:
+	if slot < 0 or slot >= pin_slots.size():
+		return
+	var pin: PinSlot = pin_slots[slot]
+	if not pin.down:
+		return
+	var tapped: bool = not pin.holding
+	pin.release()
+	if tapped and not cancelled:
+		try_swap(slot)
+
+
+## Every key held counts its real ticks (hitstop included, pause not); the tick that reaches PinSlot.HOLD_TICKS decides the
+## hold and opens its pin window.
+func _count_holds() -> void:
+	for pin: PinSlot in pin_slots:
+		if pin.down and not pin.holding:
+			pin.held_ticks += 1
+			if pin.held_ticks >= PinSlot.HOLD_TICKS:
+				pin.holding = true
+				pin.window_left = PinSlot.PIN_SECONDS
+
+
+## One tick of the pins (gameplay time), before the swords move: recharges run down, windows run out, and a slot is pinned
+## while its window is open, it is not recharging and its sword's ultimate is not running (a hold that outlasts an ultimate
+## pins late, with the window it has left). A dead player pins nothing.
+func _update_pins(dt: float) -> void:
+	for i: int in pin_slots.size():
+		var pin: PinSlot = pin_slots[i]
+		pin.recharge_left = maxf(0.0, pin.recharge_left - dt)
+		if pin.holding and pin.window_left > 0.0:
+			pin.window_left -= dt
+			if pin.window_left <= PinSlot.WINDOW_EPSILON:
+				pin.end_window()
+		pin.pinned = false
+		if dead:
+			pin.end_window()
+			continue
+		if i < swords.size() and pin.window_open() and pin.recharge_left <= 0.0 and swords[i].phase != SwordState.Phase.ULTIMATE:
+			pin.pinned = true
+			pin.started = true
+			pin.point = _pin_point(pin)
+
+
+## Where a pin holds its sword: the cursor, or for touch the enemy nearest the player (300 px ahead with none), pulled back
+## onto PinSlot.RANGE of the player as Converge's point is.
+func _pin_point(pin: PinSlot) -> Vector2:
+	var wanted: Vector2 = auto_aim() if pin.at_nearest else pin_cursor
+	var offset: Vector2 = wanted - position
+	if offset.length() > PinSlot.RANGE:
+		return position + offset.normalized() * PinSlot.RANGE
+	return wanted
 
 
 ## A press while the cooldown runs is dropped, unless it comes in the cooldown's last
@@ -461,6 +560,7 @@ func step() -> void:
 		return
 	tick += 1
 	real_time += TICK_DT
+	_count_holds()
 	trauma = maxf(0.0, trauma - TICK_DT * 1.6)
 	kick *= exp(-TICK_DT * 12.0)
 	if hitstop > 0.0:
@@ -476,6 +576,7 @@ func step() -> void:
 		death_time += dt
 
 	_update_player(dt)
+	_update_pins(dt)
 	var sword_count: int = swords.size()
 	for i: int in sword_count:
 		swords[i].update(self, dt, i, sword_count)
@@ -1060,6 +1161,10 @@ func _reset_state() -> void:
 	_next_serial = 0
 	_next_pickup_serial = 0
 	pickups = []
+	pin_slots = []
+	for i: int in SLOT_COUNT:
+		pin_slots.append(PinSlot.new())
+	pin_cursor = position
 	swords = []
 	for i: int in scenario.loadout.size():
 		var start_cd: float = scenario.sword_start_cooldowns[i] if i < scenario.sword_start_cooldowns.size() else rng.randf_range(0.2, 0.6)

@@ -74,6 +74,8 @@ func _run_all() -> void:
 	await converge.run_all()
 	var drops: DropsSwapsChecks = DropsSwapsChecks.new(_check, self)
 	await drops.run_all()
+	var pins: PinChecks = PinChecks.new(_check, self)
+	await pins.run_all()
 	var replacement: VisualReplacementChecks = VisualReplacementChecks.new(_check, self)
 	await replacement.run_all()
 	var waves: WavesChecks = WavesChecks.new(_check, self)
