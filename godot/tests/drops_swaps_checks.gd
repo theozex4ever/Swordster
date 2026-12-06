@@ -129,18 +129,26 @@ func _steps(run: GameRun, count: int) -> void:
 		run.step()
 
 
+## A tap of the slot's key: the press and, with no tick between, the release (a swap lands on the release, issue #61).
 func _swap_key(run: GameRun, slot: int) -> void:
 	var translator: InputTranslator = InputTranslator.new()
-	for command: GameCommand in translator.handle_event(_key(SWAP_KEY_CODES[slot])):
-		run.apply(command)
+	for pressed: bool in [true, false]:
+		for command: GameCommand in translator.handle_event(_key(SWAP_KEY_CODES[slot], pressed)):
+			run.apply(command)
 
 
-func _key(code: Key) -> InputEventKey:
+func _key(code: Key, pressed: bool = true) -> InputEventKey:
 	var event: InputEventKey = InputEventKey.new()
 	event.physical_keycode = code
 	event.keycode = code
-	event.pressed = true
+	event.pressed = pressed
 	return event
+
+
+## A tap of a key in the real scene: down and up with no tick between.
+func _tap_key(main: Main, code: Key) -> void:
+	main._input(_key(code))
+	main._input(_key(code, false))
 
 
 ## Whether the run's swords are exactly `expected` (JSON arrays: the rarity comes back from the parser as a float).
@@ -954,10 +962,12 @@ func _check_rules() -> void:
 	var kinds: Array[GameCommand.Kind] = []
 	var slots: Array[int] = []
 	for code: Key in SWAP_KEY_CODES:
-		for command: GameCommand in keys.handle_event(_key(code)):
-			kinds.append(command.kind)
-			slots.append(command.slot)
-	_ok("the translator turns the 1, 2 and 3 keys into swap commands for slots 0, 1 and 2", kinds == [GameCommand.Kind.SWAP, GameCommand.Kind.SWAP, GameCommand.Kind.SWAP] and slots == [0, 1, 2])
+		for pressed: bool in [true, false]:
+			for command: GameCommand in keys.handle_event(_key(code, pressed)):
+				kinds.append(command.kind)
+				slots.append(command.slot)
+	var down_up: Array[GameCommand.Kind] = [GameCommand.Kind.SLOT_PRESS, GameCommand.Kind.SLOT_RELEASE]
+	_ok("the translator turns the 1, 2 and 3 keys into a slot press and a slot release for slots 0, 1 and 2 (the run swaps on the release of a tap)", kinds == down_up + down_up + down_up and slots == [0, 0, 1, 1, 2, 2])
 	var held: InputTranslator = InputTranslator.new()
 	held.handle_event(_key(KEY_1))
 	var echo: InputEventKey = _key(KEY_1)
@@ -1177,8 +1187,8 @@ func _check_main_scene() -> void:
 	await _tree.process_frame
 	_ok("with nothing lying about the card is hidden and the sword cards carry no swap-key line (the pickup card names the keys)", not hud.pickup_card_visible() and [0, 1, 2].all(func(slot: int) -> bool: return hud._ult_slots[slot].text.is_empty() and not hud._ult_slots[slot].visible) and presenter.pickup_visual_count() == 0)
 	_ok("Common swords show no rarity tag and the grey border (tags: '%s' '%s' '%s')" % [hud._ult_rarities[0].text, hud._ult_rarities[1].text, hud._ult_rarities[2].text], hud._ult_rarities[0].text == "" and hud._ult_rarities[1].text == "" and hud._ult_rarities[2].text == "")
-	main._input(_key(KEY_1))
-	_ok("pressing 1 with nothing in reach refuses: a refusal cue, nothing changes, and a refusal is shown", run.cue_count(SimCue.Kind.SWAP_REFUSED) == 1 and _specs_of(run) == _default_specs() and effects._texts.any(func(text: Dictionary) -> bool: return String(text["text"]) == "no sword within reach"))
+	_tap_key(main, KEY_1)
+	_ok("tapping 1 with nothing in reach refuses: a refusal cue, nothing changes, and a refusal is shown", run.cue_count(SimCue.Kind.SWAP_REFUSED) == 1 and _specs_of(run) == _default_specs() and effects._texts.any(func(text: Dictionary) -> bool: return String(text["text"]) == "no sword within reach"))
 	var common_drop: PickupState = _put(run, ["fang", 0, "fire"], -250.0, 0.0)
 	_tick_main(main, 2)
 	await _tree.process_frame
@@ -1213,10 +1223,10 @@ func _check_main_scene() -> void:
 		if child is PlaceholderSwordVisual and (child as PlaceholderSwordVisual)._resting and (child as PlaceholderSwordVisual)._scale == SwordDefs.RARITY_SIZE[2]:
 			visual = child as PlaceholderSwordVisual
 	_ok("the Mythic pickup is a Pike visual at the Mythic size (x1.18), glowing in the Mythic gold, hanging point-down above its shadow", visual != null and visual._pike and _near(visual._scale, 1.18, 1e-6) and visual._glow.is_equal_approx(SwordDefs.RARITY_COLORS[2]) and _near(visual._angle, PI / 2.0, 0.1) and visual._lift > 20.0)
-	main._input(_key(KEY_2))
+	_tap_key(main, KEY_2)
 	await _tree.process_frame
 	var swords: Array = _specs_of(run)
-	_ok("pressing 2 puts the Mythic Frost Pike into slot two and nothing else (%s)" % [swords], swords == [["fang", 0, "poison"], ["lance", 2, "ice"], ["colossus", 0, "fire"]] and not run.pickups.has(mythic) and run.pickups.has(rare))
+	_ok("tapping 2 puts the Mythic Frost Pike into slot two and nothing else (%s)" % [swords], swords == [["fang", 0, "poison"], ["lance", 2, "ice"], ["colossus", 0, "fire"]] and not run.pickups.has(mythic) and run.pickups.has(rare))
 	_ok("it is announced and heard: a swap cue, the chime, a gold ring, sparks and the sword's name over the player", run.cue_count(SimCue.Kind.SWORD_SWAPPED) == 1 and main._sfx.played.has("chime") and effects._texts.any(func(text: Dictionary) -> bool: return String(text["text"]) == "Mythic Frost Pike" and (text["color"] as Color).is_equal_approx(SwordDefs.RARITY_COLORS[2]))
 		and effects._rings.any(func(ring: Dictionary) -> bool: return (ring["color"] as Color).is_equal_approx(SwordDefs.RARITY_COLORS[2])) and effects._sparks.size() >= 20)
 	_tick_main(main, 2)
@@ -1238,8 +1248,8 @@ func _check_main_scene() -> void:
 	_tick_main(main, 2)
 	await _tree.process_frame
 	var refusals: int = run.cue_count(SimCue.Kind.SWAP_REFUSED)
-	main._input(_key(KEY_3))
-	_ok("walking away hides the card; pressing 3 refuses again and shows it", not hud.pickup_card_visible() and run.cue_count(SimCue.Kind.SWAP_REFUSED) == refusals + 1 and _specs_of(run) == swords)
+	_tap_key(main, KEY_3)
+	_ok("walking away hides the card; tapping 3 refuses again and shows it", not hud.pickup_card_visible() and run.cue_count(SimCue.Kind.SWAP_REFUSED) == refusals + 1 and _specs_of(run) == swords)
 	hud.restart_pressed.emit()
 	await _tree.process_frame
 	var sword_visuals: int = presenter.get_children().filter(func(child: Node) -> bool: return child is SwordVisual).size()
@@ -1581,7 +1591,7 @@ func _check_encounter() -> void:
 	main.run.kill(victim, Vector2.RIGHT)
 	main.run.position = victim.position + Vector2(10.0, 0.0)
 	_tick_main(main, 1)
-	main._input(_key(KEY_1))
+	_tap_key(main, KEY_1)
 	_tick_main(main, 100)
 	await _tree.process_frame
 	var queued_armed: int = 0

@@ -62,6 +62,11 @@ var _dash_track: ColorRect
 var _dash_bar: ColorRect
 ## Each sword card's bar for its normal attack's recharge, under the ultimate's.
 var _attack_bars: Array[ColorRect] = []
+## Each sword card's PIN tag (shown while that sword is pinned, issue #61) and the thin bar under the card's bars that fills
+## while the slot's 1 s pin recharge runs (hidden otherwise).
+var _pin_tags: Array[Label] = []
+var _pin_tracks: Array[ColorRect] = []
+var _pin_bars: Array[ColorRect] = []
 ## One card per sword slot: key badge, ultimate name, status text and recharge bar.
 var _ult_cards: Array[Control] = []
 var _ult_names: Array[Label] = []
@@ -94,8 +99,10 @@ const DASH_BAR_WIDTH: float = 120.0
 ## The cooldown bars sit under their labels (which are 26 px tall from y 118); the encounter legend below them.
 const DASH_BAR_Y: float = 146.0
 const ULT_CARD_SIZE: Vector2 = Vector2(190.0, 86.0)
+## The room the card's PIN tag has in its top right corner, clear of the ultimate's name.
+const PIN_TAG_WIDTH: float = 38.0
 ## The always-on controls hint (the rest of the keys are in the help overlay).
-const HINT_TEXT: String = "Click: Converge   Q / E / R: ultimates   Tab / G: ranges   H: help   P / Esc: pause"
+const HINT_TEXT: String = "Click: Converge   Q / E / R: ultimates   1 / 2 / 3: tap swap, hold to pin   Tab / G: ranges   H: help   P / Esc: pause"
 ## The chain counter sits under the Pause / Restart / Dev buttons, right-aligned this far from the view's right edge.
 const CHAIN_RIGHT_MARGIN: float = 28.0
 const CHAIN_TOP: float = 116.0
@@ -106,7 +113,8 @@ const HELP_LINES: Array[String] = [
 	"SPACE / SHIFT  dash (invulnerable)",
 	"click  CONVERGE: all swords strike the cursor",
 	"Q / E / R  ULTIMATE of sword 1 / 2 / 3 (cursor-targeted; shots fire toward it)",
-	"1 / 2 / 3  swap a dropped sword into that slot",
+	"tap 1 / 2 / 3  swap a dropped sword into that slot (on release)",
+	"hold 1 / 2 / 3  pin that sword at the cursor (up to 2 s, then 1 s recharge)",
 	"TAB or G  show sword ranges     P  pause     H  hide help",
 	"swords attack automatically and apply their element: fire / ice / poison",
 ]
@@ -341,6 +349,24 @@ func _make_ultimate_card(parent: Control, slot: int) -> void:
 	attack_bar.position = Vector2(8.0, 76.0)
 	attack_bar.size = Vector2(0.0, 4.0)
 	_attack_bars.append(attack_bar)
+	# issue #61: the PIN tag in the card's top right corner, and a thin recharge bar along its bottom edge
+	var pin_tag: Label = _make_label(card, "PIN")
+	pin_tag.position = Vector2(ULT_CARD_SIZE.x - 8.0 - PIN_TAG_WIDTH, 5.0)
+	pin_tag.size = Vector2(PIN_TAG_WIDTH, 20.0)
+	pin_tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	pin_tag.add_theme_font_size_override("font_size", 14)
+	pin_tag.visible = false
+	var pin_track: ColorRect = _make_rect(card, Color(0.16, 0.14, 0.21))
+	pin_track.position = Vector2(8.0, 81.0)
+	pin_track.size = Vector2(ULT_CARD_SIZE.x - 16.0, 3.0)
+	pin_track.visible = false
+	var pin_bar: ColorRect = _make_rect(card, Color.WHITE)
+	pin_bar.position = Vector2(8.0, 81.0)
+	pin_bar.size = Vector2(0.0, 3.0)
+	pin_bar.visible = false
+	_pin_tags.append(pin_tag)
+	_pin_tracks.append(pin_track)
+	_pin_bars.append(pin_bar)
 	_ult_rarities.append(rarity_label)
 	_ult_slots.append(slot_label)
 	_ult_borders.append(border)
@@ -615,6 +641,20 @@ func ultimate_status(slot: int) -> String:
 	return _ult_status[slot].text
 
 
+## Whether the slot card shows PIN (the sword is pinned), and the fill of its recharge bar (0 while it is hidden: the slot can
+## pin) and whether that bar is shown. Checks read them.
+func pin_tag_visible(slot: int) -> bool:
+	return _pin_tags[slot].visible and _ult_cards[slot].visible
+
+
+func pin_recharge_visible(slot: int) -> bool:
+	return _pin_bars[slot].visible and _ult_cards[slot].visible
+
+
+func pin_recharge_fraction(slot: int) -> float:
+	return _pin_bars[slot].size.x / (ULT_CARD_SIZE.x - 16.0) if _pin_bars[slot].visible else 0.0
+
+
 ## How full the slot card's attack bar is (1 = the sword can strike again). Checks read it.
 func attack_bar_fraction(slot: int) -> float:
 	return _attack_bars[slot].size.x / (ULT_CARD_SIZE.x - 16.0)
@@ -661,6 +701,15 @@ func _show_ultimates(run: GameRun) -> void:
 		_ult_rarities[slot].text = SwordDefs.RARITY_NAMES[sword.spec.rarity].to_upper() if sword.spec.rarity > 0 else ""
 		_ult_rarities[slot].modulate = rarity_tint
 		(_ult_borders[slot].get_theme_stylebox("panel") as StyleBoxFlat).border_color = rarity_tint.darkened(0.3) if sword.spec.rarity == 0 else rarity_tint
+		# issue #61: PIN while the sword is pinned, then a thin bar filling over the slot's 1 s recharge
+		var pin: PinSlot = run.pin_slots[slot]
+		_pin_tags[slot].visible = pin.pinned
+		_pin_tags[slot].modulate = tint.lerp(Color.WHITE, 0.4)
+		var recharging: bool = pin.recharge_left > 0.0 and not pin.pinned
+		_pin_tracks[slot].visible = recharging
+		_pin_bars[slot].visible = recharging
+		_pin_bars[slot].color = tint.lerp(Color.WHITE, 0.3)
+		_pin_bars[slot].size.x = (ULT_CARD_SIZE.x - 16.0) * pin.recharge_progress()
 		# A freshly swapped-in sword's card flashes in its element's colour, easing out as the sword's own flash does.
 		_ult_backs[slot].color = Color(0.07, 0.06, 0.1, 0.72).lerp(Color(tint, 0.72), 0.12 + 0.35 * sword.flash)
 

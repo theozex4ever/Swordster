@@ -111,7 +111,7 @@ own buttons is not a Converge, and neither is a mouse click the engine makes up 
 
 Slice #20 ([reference and the physical-device checklist](../docs/reference/android-touch.md)). On a device that reports a touchscreen
 (or after the first finger lands, or with `?touch=1` / `-- --touch`) a layer of buttons appears above the HUD: **Converge**, the three
-**ultimates** (Q / E / R, each showing READY, ACTIVE or the seconds left), the three **swaps**, **Ranges**, **Full** (fullscreen, only
+**ultimates** (Q / E / R, each showing READY, ACTIVE or the seconds left), the three **SLOT** buttons (tap swaps, hold pins, issue #61), **Ranges**, **Full** (fullscreen, only
 where the browser offers it), and a large **Resume** while paused or **Restart** once the run is over; Dash, Pause and Restart stay the
 HUD's. The left of the screen steers (a floating joystick); a tap on the arena commands Converge at the tapped world point; the Converge
 and ultimate buttons aim at the nearest living enemy, or 300 px ahead of the player. Every finger has one owner for its whole life
@@ -128,7 +128,7 @@ one's. When it dies the exact sword lies where it fell for 45 s (it blinks for t
 rarity's colour, a pillar of light for a Rare or Mythic one and its name floating up. Stand within 80 px of a drop
 (the **nearest** one counts, the first of two equally near) and a compact card shows its name, damage, speed and
 range with the rarity applied, its ultimate and how long that takes to recharge (tinted by its element), how it
-compares with each of the three swords you hold, and the swap keys. **1, 2 or 3** swap it into that **sword slot**: the new sword
+compares with each of the three swords you hold, and the swap keys. **Tapping 1, 2 or 3** (released within 0.2 s; the swap lands on the release, not the press, since a longer hold pins instead, see [Pinning](#pinning-hold-1--2--3)) swaps it into that **sword slot**: the new sword
 starts where the drop lay and rises to your side, the old one drops just below it (up to 20 px to either side) to be
 claimed back, and the slot **keeps its ultimate recharge as a fraction**, so a swap can neither reset a recharge nor skip
 one (a Common sword with half its Cataclysm recharge left becomes a Mythic one with half of *its* shorter recharge
@@ -140,6 +140,22 @@ encounter) walks twelve armed foes (every enemy type, every sword type, all thre
 ring against Fang, Warden and Colossus, followed by a wave armed by the prototype's rule (the first two foes are
 armed for sure, the first with a Pike). This is a development fixture; the **normal run arms its waves by the same rule**
 (see [The normal run](#the-normal-run-waves-without-end)), so the drops, the card and the swap keys are part of ordinary play.
+
+### Pinning (hold 1 / 2 / 3)
+
+Issue #61 ([reference](../docs/reference/pinning.md); design: `docs/design/design-direction.md`, S1 and section 12 decision 3). The keys
+**1, 2 and 3** are tap-or-hold. A **tap** (released before 0.2 s, 12 fixed ticks) swaps a nearby dropped sword into that slot **when the key comes
+up**, and is refused with the same cue as before when nothing is in reach. A **hold** that reaches 0.2 s **pins** that slot's sword and never swaps,
+even beside a drop: the sword moves to the cursor (clamped to 460 px from you, the same clamp as Converge, following the mouse every tick),
+attacks only enemies within its own attack range **of that point** with its normal cadence, damage and rarity scaling, ignores enemies
+near you, and hovers at the point when nothing is in range. Releasing the key ends the pin. A pin lasts at most **2 s**; after any pin ends (release, the
+limit or Converge) that slot cannot pin again for **1 s**. A sword cannot be pinned during its own ultimate; a hold that is still going
+when the ultimate ends pins then, with whatever is left of its 2 s. **Converge** lets every pin go and sends all three swords as before.
+On touch the three **SLOT** buttons get the same tap/hold split and a pin follows the enemy nearest you (300 px ahead of you with none).
+The only new thing on the field is a thin **tether** in the sword's element colour from you to a pinned sword; the slot card shows **PIN** while pinned and
+then a short bar for the 1 s recharge; the help screen (H) has a "hold 1 / 2 / 3" line and the one-line hint says "hold to pin".
+Pin state is deterministic simulation state (`PinSlot`, `GameRun.pin_slots`, in the state digest); the tether, the tag and the bar are
+visual layer only (ADR 0003). Checks: `godot/tests/pin_checks.gd`, plus the slot-button cases in `touch_controls_checks.gd`.
 
 ### The normal run: waves without end
 
@@ -431,6 +447,11 @@ reports as an annotation (see *Exit codes*). The job also fails if the produced
   the fall's timing from different altitudes, area damage and falloff at 56 + 12 probe points, hitstop and shake,
   projectile clearing, Cataclysm's rise, fall and field, every element's doses and cadence, overlapping fields,
   expiry, deaths by condition, corpses, pause and restart, plus the HUD, effects and a replacement-visual fight.
+- `godot/tests/pin_checks.gd` (issue #61) drives the run with real slot press and release commands, the keyboard translator and the real
+  scene: the tap/hold split at 0.2 s, a swap on tap release and a refused tap, a hold beside a drop never swapping, the cursor point and
+  its 460 px clamp, the touch point on the nearest enemy and the hover with none, attacks only within range of the point, the 2 s limit and
+  the 1 s recharge, no pin during an ultimate and the late start, Converge releasing every pin, pause, death, cancel and restart, the HUD's PIN tag
+  and recharge bar, the tether drawn only while pinned, and every pin member being in the state digest.
 - `godot/tests/drops_swaps_checks.gd` (issue #17) replays the Python prototype's captured drop and swap cases
   (`godot/tests/reference/drops_swaps.json`, regenerated by `tools/reference/capture_drops_swaps.py`) on the real
   simulation: all 36 type x rarity x element swords, the armed health, every arming roll and rarity threshold, drops
@@ -645,8 +666,8 @@ Sound effects are baked WAVs; the recipe is `tools/godot/gen_audio.py`.
 W A S D or arrow keys move · Space or Shift dash · Q / E / R trigger the ultimate of
 sword slot one / two / three at the mouse (Viper Flurry for a Fang, Maelstrom for a Warden, Skewer for a Pike) · P or Esc pause/resume ·
 R also restarts once the death screen is up (while alive it is only the slot-three
-ultimate) · touch ([details](#android-touch-controls)): drag in the left part of the screen to move, tap the arena for Converge, on-screen
-Dash, Converge, Q / E / R, Swap 1-3, Ranges, Pause and Restart buttons (Restart always works, also after surviving the
+ultimate) · 1 / 2 / 3 tap to swap a nearby dropped sword into that slot, hold to pin that slot's sword at the cursor ([details](#pinning-hold-1--2--3)) · touch ([details](#android-touch-controls)): drag in the left part of the screen to move, tap the arena for Converge, on-screen
+Dash, Converge, Q / E / R, Slot 1-3 (tap swaps, hold pins), Ranges, Pause and Restart buttons (Restart always works, also after surviving the
 wave). The three spirit swords attack on their own. The first
 click/tap/key unlocks sound (browsers require a gesture). Losing focus or
 backgrounding pauses the run and releases all input; resume is explicit.

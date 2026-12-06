@@ -1,6 +1,7 @@
 class_name TouchControls
 extends CanvasLayer
-## The touch controls (issue #20), in a layer of their own above the HUD: Converge, the three ultimates, the three swaps, the
+## The touch controls (issue #20), in a layer of their own above the HUD: Converge, the three ultimates, the three SLOT buttons
+## (issue #61: a tap swaps a dropped sword into the slot when the finger lifts, a hold pins that slot's sword on the nearest enemy), the
 ## attack-range toggle, fullscreen where the browser offers it, and a large Resume (while paused) or Restart (once the run is
 ## over). Dash, Pause and Restart stay the HUD's own buttons, joystick included. Every press becomes one of the shared
 ## `GameCommand`s (the very ones keys and the mouse produce); aiming is the prototype's touch aiming: the nearest living enemy, or
@@ -15,6 +16,8 @@ signal fullscreen_pressed
 
 const DIM: Color = Color(1.0, 1.0, 1.0, 0.6)
 const LIT: Color = Color(1.0, 1.0, 1.0, 0.92)
+## A slot button's label: the slot, and what a tap and a hold do (a pinned slot says PIN, a recharging one says so).
+const SLOT_TEXT: String = "Slot %d\nswap/pin"
 
 var _root: Control
 var _buttons: Dictionary[StringName, Button] = {}
@@ -41,7 +44,7 @@ func _ready() -> void:
 	_add(TouchLayout.CONVERGE, "Converge", func() -> void: command_requested.emit(GameCommand.converge_at_nearest()))
 	for slot: int in 3:
 		_add(TouchLayout.ultimate_id(slot), "", func() -> void: command_requested.emit(GameCommand.ultimate_at_nearest(slot)))
-		_add(TouchLayout.swap_id(slot), "Swap %d" % (slot + 1), func() -> void: command_requested.emit(GameCommand.swap(slot)))
+		_add_slot_button(slot)
 	_add(TouchLayout.RANGES, "Ranges", func() -> void: command_requested.emit(GameCommand.toggle_ranges()))
 	# the browser grants a fullscreen request only inside a user activation, and a touch gives one when the finger lifts
 	# (`pressed`: the engine emits it for a lift, never for a cancelled touch, so a finger that is taken asks for nothing)
@@ -125,6 +128,21 @@ func button_lit(id: StringName) -> bool:
 	return button != null and button.modulate.a > 0.7
 
 
+## A slot button (issue #61) is tap-or-hold like keys 1 / 2 / 3: the finger landing sends the press, the finger lifting on the
+## button sends the release (a tap swaps then), and a finger that slid off or was taken away sends a cancelled release (it
+## ends a pin and swaps nothing). The engine's `pressed` comes for a lift on the button and never for a cancel.
+func _add_slot_button(slot: int) -> void:
+	var id: StringName = TouchLayout.swap_id(slot)
+	_add(id, SLOT_TEXT % (slot + 1), func() -> void: command_requested.emit(GameCommand.slot_press_at_nearest(slot)))
+	var button: Button = _buttons[id]
+	button.add_theme_font_size_override("font_size", 17)
+	var lifted: Array[bool] = [false]
+	button.pressed.connect(func() -> void: lifted[0] = true)
+	button.button_up.connect(func() -> void:
+		command_requested.emit(GameCommand.slot_release(slot, not lifted[0]))
+		lifted[0] = false)
+
+
 ## Reads the run for what each button says and whether it is worth pressing now (display only).
 func show_run(run: GameRun) -> void:
 	if not _active:
@@ -150,7 +168,9 @@ func show_run(run: GameRun) -> void:
 		var status: String = "ACTIVE" if sword.phase == SwordState.Phase.ULTIMATE else ("READY" if sword.ultimate_ready() else "%ds" % SimMath.py_round(sword.ultimate_cooldown_left))
 		ultimate.text = "%s\n%s" % [Hud.ULT_KEYS[slot], status]
 		ultimate.modulate = LIT if live and sword.ultimate_ready() else DIM
-		swap.modulate = LIT if live and pickup_near else DIM
+		var pin: PinSlot = run.pin_slots[slot]
+		swap.text = (SLOT_TEXT % (slot + 1)) if not pin.pinned and pin.recharge_left <= 0.0 else ("Slot %d\nPIN" % (slot + 1) if pin.pinned else "Slot %d\nrecharge" % (slot + 1))
+		swap.modulate = LIT if live and (pickup_near or pin.pinned or pin.recharge_left <= 0.0) else DIM
 	_buttons[TouchLayout.RANGES].modulate = LIT if run.show_ranges else DIM
 	_buttons[TouchLayout.FULLSCREEN].modulate = LIT
 	_rotate_hint.visible = TouchLayout.is_portrait(_view)

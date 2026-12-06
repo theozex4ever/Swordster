@@ -108,6 +108,10 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _physics_process(_delta: float) -> void:
 	run.apply(GameCommand.move_axis(input.move_axis()))
+	# a held slot key keeps its pin on the cursor (touch pins follow the nearest enemy inside the run)
+	var pin_aim: GameCommand = input.pin_aim_command()
+	if pin_aim != null:
+		run.apply(pin_aim)
 	run.step()
 	_present()
 
@@ -135,6 +139,10 @@ func _release_touch_state() -> void:
 	if input.touch.count() > 0:
 		_cancel_on_buttons(input.touch.ui_indices())
 	input.release_all()
+	# a slot key or button that was down will never report its lift: it ends its pin and swaps nothing
+	if run != null:
+		for slot: int in GameRun.SLOT_COUNT:
+			run.apply(GameCommand.slot_release(slot, true))
 	if _touch != null:
 		_touch.release_all()
 
