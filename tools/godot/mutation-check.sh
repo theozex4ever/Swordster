@@ -737,8 +737,10 @@ mutate flurry-parries-orbs         scripts/sim/sword_state.gd "	velocity = (posi
 	velocity = (position - previous) / maxf(dt, 1e-4)
 	if velocity.length_squared() > 400.0:"
 mutate flurry-keeps-target         scripts/sim/sword_state.gd "	boost = 1.0
+	pin_limited = false
 	target = null
 	ultimate_victim = null" "	boost = 1.0
+	pin_limited = false
 	ultimate_victim = null"
 mutate flurry-survives-death                        scripts/sim/sword_state.gd "		phase = Phase.IDLE
 		ultimate_victim = null
@@ -1000,8 +1002,8 @@ mutate maelstrom-burst-shake                        scripts/sim/sword_defs.gd "W
 mutate maelstrom-burst-hitstop                      scripts/sim/sword_defs.gd "WARDEN_ULT_BURST_HITSTOP: float = 0.06" "WARDEN_ULT_BURST_HITSTOP: float = 0.0"
 mutate maelstrom-recover-time                       scripts/sim/sword_defs.gd "WARDEN_ULT_RECOVER_TIME: float = 0.3" "WARDEN_ULT_RECOVER_TIME: float = 0.1"
 mutate maelstrom-recover-speed                      scripts/sim/sword_defs.gd "WARDEN_ULT_RECOVER_SPEED: float = 500.0" "WARDEN_ULT_RECOVER_SPEED: float = 100.0"
-mutate sweep-hits-twice                             scripts/sim/sword_state.gd "			if sweep_hits.has(enemy):
-				continue" "			if false:
+mutate sweep-hits-twice                             scripts/sim/sword_state.gd "			if sweep_hits.has(enemy) or not may_hit(enemy):
+				continue" "			if not may_hit(enemy):
 				continue"
 mutate sweep-hit-set-kept-between-attacks           scripts/sim/sword_state.gd "	windup_span = timer
 	sweep_hits.clear()
@@ -1474,7 +1476,7 @@ mutate cataclysm-treated-as-a-skill-shot            scripts/sim/sword_defs.gd "	
 " "	return type_id == PIKE or type_id == COLOSSUS
 "
 mutate colossus-acquire-cluster-lost                scripts/sim/sword_state.gd "	if spec.type_id == SwordDefs.COLOSSUS:
-		return _acquire_cluster(run)
+		return _acquire_cluster(run, origin)
 " ""
 mutate colossus-acquire-ignores-distance            scripts/sim/sword_state.gd "var score: float = float(crowd) * 1000.0 - dist" "var score: float = float(crowd) * 1000.0"
 mutate colossus-acquire-tie-goes-last               scripts/sim/sword_state.gd "if best == null or score > best_score:" "if best == null or score >= best_score:"
@@ -1565,14 +1567,14 @@ mutate cataclysm-no-extra-shake                     scripts/sim/sword_state.gd "
 mutate cataclysm-no-stuck-pause                     scripts/sim/sword_state.gd "		phase = Phase.STUCK
 		timer = SwordDefs.COLOSSUS_ULT_STUCK_TIME" "		phase = Phase.RECOVER
 		timer = SwordDefs.COLOSSUS_RECOVER_TIME"
-mutate slam-skips-the-dead                          scripts/sim/game_run.gd "		if dist < radius + enemy.radius:
-			var fall" "		if not enemy.dead and dist < radius + enemy.radius:
+mutate slam-skips-the-dead                          scripts/sim/game_run.gd "		if dist < radius + enemy.radius and sword.may_hit(enemy):
+			var fall" "		if not enemy.dead and dist < radius + enemy.radius and sword.may_hit(enemy):
 			var fall"
-mutate slam-reach-ignores-the-enemy-radius          scripts/sim/game_run.gd "		if dist < radius + enemy.radius:
-			var fall" "		if dist < radius:
+mutate slam-reach-ignores-the-enemy-radius          scripts/sim/game_run.gd "		if dist < radius + enemy.radius and sword.may_hit(enemy):
+			var fall" "		if dist < radius and sword.may_hit(enemy):
 			var fall"
-mutate slam-reach-inclusive                         scripts/sim/game_run.gd "		if dist < radius + enemy.radius:
-			var fall" "		if dist <= radius + enemy.radius:
+mutate slam-reach-inclusive                         scripts/sim/game_run.gd "		if dist < radius + enemy.radius and sword.may_hit(enemy):
+			var fall" "		if dist <= radius + enemy.radius and sword.may_hit(enemy):
 			var fall"
 mutate slam-no-falloff                              scripts/sim/game_run.gd "var fall: float = 1.0 - SwordDefs.COLOSSUS_SLAM_FALLOFF * clampf(dist / radius, 0.0, 1.0)" "var fall: float = 1.0"
 mutate slam-falloff-unclamped                       scripts/sim/game_run.gd "clampf(dist / radius, 0.0, 1.0)" "(dist / radius)"
@@ -1766,7 +1768,9 @@ mutate converge-fast-windup-ignored                       scripts/sim/sword_stat
 " "	timer = windup
 "
 mutate converge-begin-forgets-the-boost                   scripts/sim/sword_state.gd "	boost = new_boost
+	pin_limited = false
 	phase = Phase.WINDUP" "	boost = 1.0
+	pin_limited = false
 	phase = Phase.WINDUP"
 mutate converge-windup-span-not-set                       scripts/sim/sword_state.gd "	windup_span = timer
 " ""
@@ -2033,7 +2037,7 @@ mutate snapshot-pickup-count-lost              scripts/sim/game_run.gd "\"pickup
 mutate swap-command-slot-lost                  scripts/sim/game_command.gd "	var command: GameCommand = _of(Kind.SWAP)
 	command.slot = slot_value" "	var command: GameCommand = _of(Kind.SWAP)"
 mutate swap-keys-order                         scripts/input/input_translator.gd "const SWAP_KEYS: Array[Key] = [KEY_1, KEY_2, KEY_3]" "const SWAP_KEYS: Array[Key] = [KEY_1, KEY_3, KEY_2]"
-mutate swap-key-slot-lost                      scripts/input/input_translator.gd "commands.append(GameCommand.swap(SWAP_KEYS.find(code)))" "commands.append(GameCommand.swap(0))"
+mutate swap-key-slot-lost                      scripts/input/input_translator.gd "commands.append(GameCommand.slot_press(SWAP_KEYS.find(code), aim_world()))" "commands.append(GameCommand.slot_press(0, aim_world()))"
 mutate swap-keys-ignored                       scripts/input/input_translator.gd "			elif code in SWAP_KEYS:" "			elif false:"
 mutate drops-encounter-not-in-cycle            scripts/sim/run_scenario.gd "ENCOUNTER_COLOSSUS, ENCOUNTER_DROPS]" "ENCOUNTER_COLOSSUS]"
 mutate drops-encounter-title                   scripts/sim/run_scenario.gd "		ENCOUNTER_DROPS:
@@ -2875,7 +2879,7 @@ mutate touch-ultimate-row-reversed                   scripts/input/touch_layout.
 mutate touch-converge-button-point                   scripts/touch/touch_controls.gd "command_requested.emit(GameCommand.converge_at_nearest())" "command_requested.emit(GameCommand.converge(Vector2.ZERO))"
 mutate touch-ultimate-button-slot                    scripts/touch/touch_controls.gd "GameCommand.ultimate_at_nearest(slot)" "GameCommand.ultimate_at_nearest(0)"
 mutate touch-ultimate-button-point                   scripts/touch/touch_controls.gd "GameCommand.ultimate_at_nearest(slot)" "GameCommand.ultimate(slot, Vector2.ZERO)"
-mutate touch-swap-button-slot                        scripts/touch/touch_controls.gd "command_requested.emit(GameCommand.swap(slot))" "command_requested.emit(GameCommand.swap(0))"
+mutate touch-swap-button-slot                        scripts/touch/touch_controls.gd "command_requested.emit(GameCommand.slot_press_at_nearest(slot))" "command_requested.emit(GameCommand.slot_press_at_nearest(0))"
 mutate touch-ranges-button-command                   scripts/touch/touch_controls.gd "command_requested.emit(GameCommand.toggle_ranges())" "command_requested.emit(GameCommand.dash())"
 mutate touch-resume-button-pauses                    scripts/touch/touch_controls.gd "command_requested.emit(GameCommand.resume())" "command_requested.emit(GameCommand.pause())"
 mutate touch-restart-button-resumes                  scripts/touch/touch_controls.gd "command_requested.emit(GameCommand.restart())" "command_requested.emit(GameCommand.resume())"
@@ -2886,7 +2890,7 @@ mutate touch-hidden-buttons-block                    scripts/touch/touch_control
 mutate touch-inactive-layer-blocks                   scripts/touch/touch_controls.gd "	if not _active:
 		return rects
 	for id" "	for id"
-mutate touch-swaps-always-lit                        scripts/touch/touch_controls.gd "swap.modulate = LIT if live and pickup_near else DIM" "swap.modulate = LIT"
+mutate touch-swaps-always-lit                        scripts/touch/touch_controls.gd "swap.modulate = LIT if live and (pickup_near or pin.pinned or pin.recharge_left <= 0.0) else DIM" "swap.modulate = LIT"
 mutate touch-ultimates-always-lit                    scripts/touch/touch_controls.gd "ultimate.modulate = LIT if live and sword.ultimate_ready() else DIM" "ultimate.modulate = LIT"
 mutate touch-converge-never-dim                      scripts/touch/touch_controls.gd "converge.modulate = LIT if live and run.converge_cooldown_left <= 0.0 else DIM" "converge.modulate = LIT"
 mutate touch-ultimate-text-lost                      scripts/touch/touch_controls.gd "ultimate.text = \"%s\\n%s\" % [Hud.ULT_KEYS[slot], status]" "ultimate.text = \"%s\" % Hud.ULT_KEYS[slot]"
@@ -2978,6 +2982,156 @@ mutate touch-ui-fingers-forgotten                    scripts/input/touch_pointer
 mutate touch-fullscreen-on-press                     scripts/touch/touch_controls.gd "		if not on_release:
 			on_action.call())" "		on_action.call())"
 mutate touch-portrait-base-narrow                    scripts/input/touch_layout.gd "const PORTRAIT_BASE: Vector2i = Vector2i(740, 1280)" "const PORTRAIT_BASE: Vector2i = Vector2i(720, 1280)"
+# --- Pinning a spirit sword with a held slot key (slice #61)
+mutate pin-hold-ticks-long                        scripts/sim/pin_slot.gd "HOLD_TICKS: int = 12" "HOLD_TICKS: int = 13"
+mutate pin-hold-ticks-short                       scripts/sim/pin_slot.gd "HOLD_TICKS: int = 12" "HOLD_TICKS: int = 11"
+mutate pin-seconds-long                           scripts/sim/pin_slot.gd "PIN_SECONDS: float = 2.0" "PIN_SECONDS: float = 2.5"
+mutate pin-seconds-short                          scripts/sim/pin_slot.gd "PIN_SECONDS: float = 2.0" "PIN_SECONDS: float = 1.5"
+mutate pin-recharge-long                          scripts/sim/pin_slot.gd "RECHARGE_SECONDS: float = 1.0" "RECHARGE_SECONDS: float = 1.5"
+mutate pin-recharge-short                         scripts/sim/pin_slot.gd "RECHARGE_SECONDS: float = 1.0" "RECHARGE_SECONDS: float = 0.5"
+mutate pin-range-not-converges                    scripts/sim/pin_slot.gd "const RANGE: float = SwordDefs.CONVERGE_RANGE" "const RANGE: float = 500.0"
+mutate pin-no-recharge                            scripts/sim/pin_slot.gd "		recharge_left = RECHARGE_SECONDS" "		recharge_left = 0.0"
+mutate pin-recharge-without-a-pin                 scripts/sim/pin_slot.gd "	if started:
+		recharge_left = RECHARGE_SECONDS
+" "	recharge_left = RECHARGE_SECONDS
+"
+mutate pin-release-keeps-the-hold                 scripts/sim/pin_slot.gd "	holding = false
+	at_nearest = false" "	at_nearest = false"
+mutate pin-release-keeps-the-key-down             scripts/sim/pin_slot.gd "
+	down = false
+" "
+"
+mutate pin-recharge-progress-inverted             scripts/sim/pin_slot.gd "return 1.0 - clampf(recharge_left / RECHARGE_SECONDS, 0.0, 1.0)" "return clampf(recharge_left / RECHARGE_SECONDS, 0.0, 1.0)"
+mutate pin-tap-does-not-swap                      scripts/sim/game_run.gd "	if tapped and not cancelled:" "	if false:"
+mutate pin-hold-swaps                             scripts/sim/game_run.gd "	if tapped and not cancelled:" "	if not cancelled:"
+mutate pin-cancelled-tap-swaps                    scripts/sim/game_run.gd "	if tapped and not cancelled:" "	if tapped:"
+mutate pin-swap-on-press                          scripts/sim/game_run.gd "	pin.holding = false
+	pin.at_nearest = command.at_nearest" "	pin.holding = false
+	try_swap(command.slot)
+	pin.at_nearest = command.at_nearest"
+mutate pin-held-slot-swappable                    scripts/sim/game_run.gd "	if slot >= 0 and slot < pin_slots.size() and pin_slots[slot].holding:
+		return SwapResult.HELD
+" ""
+mutate pin-hold-clock-gameplay                    scripts/sim/game_run.gd "	_count_holds()
+	trauma = maxf(0.0, trauma - TICK_DT * 1.6)
+	kick *= exp(-TICK_DT * 12.0)
+	if hitstop > 0.0:
+		hitstop -= TICK_DT
+		return
+" "	trauma = maxf(0.0, trauma - TICK_DT * 1.6)
+	kick *= exp(-TICK_DT * 12.0)
+	if hitstop > 0.0:
+		hitstop -= TICK_DT
+		return
+	_count_holds()
+"
+mutate pin-converge-keeps-pins                    scripts/sim/game_run.gd "	for pin: PinSlot in pin_slots:
+		if pin.window_open():
+			pin.end_window()
+	var taken" "	var taken"
+mutate pin-converge-no-recharge                   scripts/sim/game_run.gd "			pin.end_window()
+	var taken" "			pin.window_left = 0.0
+			pin.pinned = false
+			pin.started = false
+	var taken"
+mutate pin-ultimate-pins                          scripts/sim/game_run.gd " and swords[i].phase != SwordState.Phase.ULTIMATE:" " and true:"
+mutate pin-hold-in-recharge-pins-late             scripts/sim/game_run.gd "				if pin.recharge_left <= 0.0:
+					pin.window_left = PinSlot.PIN_SECONDS" "				if true:
+					pin.window_left = PinSlot.PIN_SECONDS"
+mutate pin-hits-not-limited                        scripts/sim/sword_state.gd "	return not pin_limited or (enemy.position - pin_origin).length() < attack_range + enemy.radius" "	return true"
+mutate pin-attack-not-marked-limited               scripts/sim/sword_state.gd "						pin_limited = true
+" "						pin_limited = false
+"
+mutate pin-hit-range-measured-from-the-player      scripts/sim/sword_state.gd "						pin_origin = anchor" "						pin_origin = run.position"
+mutate pin-fang-strike-hits-bystander              scripts/sim/sword_state.gd "		if may_hit(enemy) and SimMath.seg_dist(enemy.position, previous, tip)" "		if SimMath.seg_dist(enemy.position, previous, tip)"
+mutate pin-warden-sweep-hits-bystander             scripts/sim/sword_state.gd "			if sweep_hits.has(enemy) or not may_hit(enemy):
+				continue
+			if SimMath.seg_dist(enemy.position, guard, tip)" "			if sweep_hits.has(enemy):
+				continue
+			if SimMath.seg_dist(enemy.position, guard, tip)"
+mutate pin-pike-thrust-hits-bystander              scripts/sim/sword_state.gd "		if sweep_hits.has(enemy) or not may_hit(enemy):
+			continue
+		if SimMath.seg_dist(enemy.position, tail, tip)" "		if sweep_hits.has(enemy):
+			continue
+		if SimMath.seg_dist(enemy.position, tail, tip)"
+mutate pin-colossus-slam-hits-bystander            scripts/sim/game_run.gd " and sword.may_hit(enemy):" ":"
+mutate pin-window-never-runs-out                  scripts/sim/game_run.gd "			pin.window_left -= dt
+" "			pin.window_left -= 0.0
+"
+mutate pin-recharge-never-runs                    scripts/sim/game_run.gd "pin.recharge_left = maxf(0.0, pin.recharge_left - dt)" "pin.recharge_left = maxf(0.0, pin.recharge_left)"
+mutate pin-dead-still-pins                        scripts/sim/game_run.gd "		if dead:
+			pin.end_window()
+			continue
+" ""
+mutate pin-cursor-not-followed                    scripts/sim/game_run.gd "		GameCommand.Kind.PIN_AIM:
+			pin_cursor = command.point" "		GameCommand.Kind.PIN_AIM:
+			pass"
+mutate pin-clamp-missing                          scripts/sim/game_run.gd "	if offset.length() > PinSlot.RANGE:
+		return position + offset.normalized() * PinSlot.RANGE
+	return wanted" "	return wanted"
+mutate pin-touch-ignores-nearest                  scripts/sim/game_run.gd "var wanted: Vector2 = auto_aim() if pin.at_nearest else pin_cursor" "var wanted: Vector2 = pin_cursor"
+mutate pin-keyboard-follows-nearest               scripts/sim/game_run.gd "var wanted: Vector2 = auto_aim() if pin.at_nearest else pin_cursor" "var wanted: Vector2 = auto_aim()"
+mutate pin-press-cursor-ignored                   scripts/sim/game_run.gd "	if not command.at_nearest:
+		pin_cursor = command.point
+" ""
+mutate pin-press-while-paused                     scripts/sim/game_run.gd "	if paused or dead or command.slot < 0 or command.slot >= pin_slots.size():" "	if command.slot < 0 or command.slot >= pin_slots.size():"
+mutate pin-second-press-restarts-the-clock        scripts/sim/game_run.gd "	var pin: PinSlot = pin_slots[command.slot]
+	if pin.down:
+		return
+" "	var pin: PinSlot = pin_slots[command.slot]
+"
+mutate pin-stray-release-acts                     scripts/sim/game_run.gd "	if not pin.down:
+		return
+	var tapped" "	var tapped"
+mutate pin-restart-keeps-pins                     scripts/sim/game_run.gd "	pin_slots = []
+	for i: int in SLOT_COUNT:
+		pin_slots.append(PinSlot.new())
+" "	if pin_slots.is_empty():
+		for i: int in SLOT_COUNT:
+			pin_slots.append(PinSlot.new())
+"
+mutate pin-point-frozen-at-the-start              scripts/sim/game_run.gd "			pin.started = true
+			pin.point = _pin_point(pin)" "			if not pin.started:
+				pin.point = _pin_point(pin)
+			pin.started = true"
+mutate pin-sword-keeps-orbiting                   scripts/sim/sword_state.gd "			if pinned:
+				slot = anchor
+" ""
+mutate pin-sword-targets-near-the-player          scripts/sim/sword_state.gd "acquire(run, anchor) if pinned else acquire(run)" "acquire(run)"
+mutate pin-acquire-origin-is-the-player           scripts/sim/sword_state.gd "var origin: Vector2 = run.position if from_point == FROM_PLAYER else from_point" "var origin: Vector2 = run.position"
+mutate pin-colossus-acquires-near-the-player      scripts/sim/sword_state.gd "return _acquire_cluster(run, origin)" "return _acquire_cluster(run, run.position)"
+mutate pin-key-release-lost                       scripts/input/input_translator.gd "				commands.append(GameCommand.slot_release(SWAP_KEYS.find(code)))" "				pass"
+mutate pin-key-release-wrong-slot                 scripts/input/input_translator.gd "GameCommand.slot_release(SWAP_KEYS.find(code))" "GameCommand.slot_release(0)"
+mutate pin-key-release-after-release-all          scripts/input/input_translator.gd " and _held.has(code):" ":"
+mutate pin-aim-command-without-a-key              scripts/input/input_translator.gd "	if not slot_key_held():
+		return null
+" ""
+mutate pin-press-slot-lost                        scripts/sim/game_command.gd "	var command: GameCommand = _of(Kind.SLOT_PRESS)
+	command.slot = slot_value
+	command.point = world_point" "	var command: GameCommand = _of(Kind.SLOT_PRESS)
+	command.point = world_point"
+mutate pin-release-cancel-lost                    scripts/sim/game_command.gd "	command.cancelled = cancelled_value
+" ""
+mutate pin-touch-press-not-nearest                scripts/sim/game_command.gd "	var command: GameCommand = _of(Kind.SLOT_PRESS)
+	command.slot = slot_value
+	command.at_nearest = true" "	var command: GameCommand = _of(Kind.SLOT_PRESS)
+	command.slot = slot_value"
+mutate pin-touch-press-at-the-origin              scripts/touch/touch_controls.gd "GameCommand.slot_press_at_nearest(slot)" "GameCommand.slot_press(slot, Vector2.ZERO)"
+mutate pin-touch-lift-is-a-cancel                 scripts/touch/touch_controls.gd "slot_release(slot, not lifted[0])" "slot_release(slot, true)"
+mutate pin-touch-cancel-is-a-lift                 scripts/touch/touch_controls.gd "slot_release(slot, not lifted[0])" "slot_release(slot, false)"
+mutate pin-card-tag-always                        scripts/hud.gd "_pin_tags[slot].visible = pin.pinned" "_pin_tags[slot].visible = true"
+mutate pin-card-tag-never                         scripts/hud.gd "_pin_tags[slot].visible = pin.pinned" "_pin_tags[slot].visible = false"
+mutate pin-card-recharge-always                   scripts/hud.gd "var recharging: bool = pin.recharge_left > 0.0 and not pin.pinned" "var recharging: bool = true"
+mutate pin-card-recharge-bar-inverted             scripts/hud.gd "* pin.recharge_progress()" "* (1.0 - pin.recharge_progress())"
+mutate pin-help-line-lost                         scripts/hud.gd "	\"hold 1 / 2 / 3  pin that sword at the cursor (up to 2 s, then 1 s recharge)\",
+" ""
+mutate pin-hint-without-hold                      scripts/hud.gd "1 / 2 / 3: tap swap, hold to pin" "1 / 2 / 3: swap"
+mutate pin-tether-always                          scripts/presentation/effects_layer.gd "		if _run.pin_slots[slot].pinned:
+			_stroke(&\"pin_tether\"" "		if true:
+			_stroke(&\"pin_tether\""
+mutate pin-tether-never                           scripts/presentation/effects_layer.gd "		if _run.pin_slots[slot].pinned:
+			_stroke(&\"pin_tether\"" "		if false:
+			_stroke(&\"pin_tether\""
 echo
 echo "shard $SHARD of $SHARDS: $ran mutation(s) run, $((caught + warned)) caught"
 if ((warned)); then echo "$warned mutation(s) were caught WITH A WARNING (a genuine FAIL line, then a crash, script error or timeout: a hygiene warning, not a failure; see the caught-with-warning lines)"; fi

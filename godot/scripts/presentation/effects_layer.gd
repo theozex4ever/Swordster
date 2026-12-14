@@ -19,7 +19,7 @@ extends Node2D
 ## crush while it winds up and falls, a slam and a Cataclysm end in rings, sparks and smoke, and the
 ## elemental ground Cataclysm leaves is drawn as a pulsing ellipse of its element until it fades, shedding
 ## the element's particles. Tab or G rings the player with each sword's attack range (`range_ring`), and a Converge
-## shows a ring closing on the point it was aimed at. A sword lying in the arena stands in a ring of its rarity's colour, glows in the rarity's and the
+## shows a ring closing on the point it was aimed at. A pinned sword (issue #61) hangs from the player by a thin tether in its element's colour. A sword lying in the arena stands in a ring of its rarity's colour, glows in the rarity's and the
 ## element's, and a Rare or Mythic one throws a pillar of light (taller for a Mythic); an armed enemy's death rings and names
 ## the drop in its rarity's colour, a swap rings, sparks and names the sword now equipped, and a swap with nothing in reach
 ## says so. Impacts read at a glance: a blow throws sparks in its sword's colour along the blow, sized by the damage, with the
@@ -472,6 +472,10 @@ func _draw() -> void:
 			_rim(&"range_ring", _run.position, sword.attack_range, Color(_sword_color(sword.spec), 0.6), 1.0, 96)
 	for pickup: PickupState in _run.pickups:
 		_draw_pickup_ground(pickup)
+	# A pinned sword (issue #61) is joined to the player by a thin tether in its element's colour, drawn only while it is pinned.
+	for slot: int in mini(_run.swords.size(), _run.pin_slots.size()):
+		if _run.pin_slots[slot].pinned:
+			_stroke(&"pin_tether", _run.position, _run.swords[slot].position, Color(_sword_color(_run.swords[slot].spec), 0.7), 1.5)
 	for sword: SwordState in _run.swords:
 		if sword.spec.type_id == SwordDefs.COLOSSUS and (sword.phase == SwordState.Phase.WINDUP or sword.phase == SwordState.Phase.STRIKE):
 			_draw_slam_telegraph(sword)

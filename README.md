@@ -58,7 +58,7 @@ The Python game above is unchanged and remains the behavioural reference.
 ## How to play
 
 - **Survive the waves.** Position yourself while your three swords attack nearby enemies automatically.
-- **Direct the action.** Use Converge to send all three swords to one point, or trigger individual ultimates.
+- **Direct the action.** Use Converge to send all three swords to one point, trigger individual ultimates, or **hold 1 / 2 / 3 to pin** a sword where you point it.
 - **Change your loadout.** Defeat armed enemies, approach their dropped swords, and swap one into a slot.
 - **Combine elements.** Each sword carries fire, ice, or poison; its hits apply that element's effect.
 
@@ -70,20 +70,24 @@ The Python game above is unchanged and remains the behavioural reference.
 | Dash | Space or Shift |
 | Converge at the cursor | Left or right click |
 | Trigger ultimate for slot 1 / 2 / 3 | Q / E / R |
-| Swap a nearby dropped sword into slot 1 / 2 / 3 | 1 / 2 / 3 |
+| Swap a nearby dropped sword into slot 1 / 2 / 3 | **Tap** 1 / 2 / 3 (the swap happens when you release the key) |
+| Pin the sword in slot 1 / 2 / 3 at the cursor | **Hold** 1 / 2 / 3 for 0.2 s or more; release to let it go (a hold never swaps) |
 | Toggle attack ranges | Tab or G |
 | Pause / resume | P or Escape |
 | Toggle help | H |
 | Restart after death | R |
 
-Targeted ultimates land at the cursor; skill shots fire toward it.
+Targeted ultimates land at the cursor; skill shots fire toward it. A **pinned** sword hangs at the cursor (up to 460 px
+from you), attacks anything within its own range of that point and ignores enemies near you. A pin lasts at most 2 s, and
+that slot cannot pin again for 1 s; Converge lets every pin go. The slot's card shows **PIN** while it is pinned.
 
 ### Touch controls
 
 In the browser on a smartphone, use the left joystick to move and **DASH** to
 evade. **STRIKE** converges on the nearest enemy; tap the arena to aim at a
 specific point. **ULT 1/2/3** triggers that sword's ultimate at the nearest enemy,
-and **SLOT 1/2/3** swaps a nearby dropped sword into that slot.
+and **SLOT 1/2/3** is tap-or-hold: a tap swaps a nearby dropped sword into that slot (when you lift your finger), a hold
+pins that slot's sword on the enemy nearest you until you let go (up to 2 s).
 
 Touch buttons also provide pause, restart, range display, and fullscreen where
 supported. Rotate to landscape for a larger arena. Switching away from the

@@ -378,8 +378,8 @@ func _check_help() -> void:
 	var shown_lines: Array[String] = []
 	for line: Label in hud._help_lines:
 		shown_lines.append(line.text)
-	_ok("a new run shows the prototype's seven help lines for its first 14 seconds (%d lines, %.1f s left)" % [shown_lines.size(), run.help_left], hud.help_visible() and shown_lines == Hud.HELP_LINES and shown_lines.size() == 7 and _near(run.help_left, 14.0 - 2.0 / 60.0, 0.01))
-	_ok("the lines are the prototype's: movement, dash, Converge, the three ultimates, swaps, ranges, pause and help, and the elements", shown_lines[0].begins_with("WASD") and shown_lines[1].contains("dash") and shown_lines[2].contains("CONVERGE") and shown_lines[3].contains("Q / E / R") and shown_lines[4].contains("swap") and shown_lines[5].contains("TAB or G") and shown_lines[5].contains("H  hide help") and shown_lines[6].contains("fire / ice / poison"))
+	_ok("a new run shows the eight help lines (the prototype's seven, with the pin line after the swap line) for its first 14 seconds (%d lines, %.1f s left)" % [shown_lines.size(), run.help_left], hud.help_visible() and shown_lines == Hud.HELP_LINES and shown_lines.size() == 8 and _near(run.help_left, 14.0 - 2.0 / 60.0, 0.01))
+	_ok("the lines are the prototype's: movement, dash, Converge, the three ultimates, swaps, pins, ranges, pause and help, and the elements", shown_lines[0].begins_with("WASD") and shown_lines[1].contains("dash") and shown_lines[2].contains("CONVERGE") and shown_lines[3].contains("Q / E / R") and shown_lines[4].contains("swap") and shown_lines[5].contains("hold 1 / 2 / 3") and shown_lines[5].contains("pin") and shown_lines[6].contains("TAB or G") and shown_lines[6].contains("H  hide help") and shown_lines[7].contains("fire / ice / poison"))
 	_press(main, KEY_H)
 	_tick_main(main, 1)
 	_ok("H hides it at once", run.help_left <= 0.0 and not hud.help_visible())
@@ -615,7 +615,7 @@ func _check_keys_and_mouse() -> void:
 		[KEY_SPACE, GameCommand.Kind.DASH, -1], [KEY_SHIFT, GameCommand.Kind.DASH, -1],
 		[KEY_P, GameCommand.Kind.TOGGLE_PAUSE, -1], [KEY_ESCAPE, GameCommand.Kind.TOGGLE_PAUSE, -1],
 		[KEY_Q, GameCommand.Kind.ULTIMATE, 0], [KEY_E, GameCommand.Kind.ULTIMATE, 1], [KEY_R, GameCommand.Kind.ULTIMATE, 2],
-		[KEY_1, GameCommand.Kind.SWAP, 0], [KEY_2, GameCommand.Kind.SWAP, 1], [KEY_3, GameCommand.Kind.SWAP, 2],
+		[KEY_1, GameCommand.Kind.SLOT_PRESS, 0], [KEY_2, GameCommand.Kind.SLOT_PRESS, 1], [KEY_3, GameCommand.Kind.SLOT_PRESS, 2],
 		[KEY_TAB, GameCommand.Kind.TOGGLE_RANGES, -1], [KEY_G, GameCommand.Kind.TOGGLE_RANGES, -1],
 		[KEY_H, GameCommand.Kind.TOGGLE_HELP, -1],
 	]
@@ -625,7 +625,7 @@ func _check_keys_and_mouse() -> void:
 		translator.handle_event(_key(row[0] as Key, false))
 		if commands.is_empty() or commands[0].kind != row[1] or (int(row[2]) >= 0 and commands[0].slot != int(row[2])):
 			wrong.append(OS.get_keycode_string(row[0] as Key))
-	_ok("Space and Shift dash; P and Esc pause; Q, E and R are ultimates one, two and three; 1, 2 and 3 swap; Tab and G show the ranges; H the help (wrong: %s)" % [wrong], wrong.is_empty())
+	_ok("Space and Shift dash; P and Esc pause; Q, E and R are ultimates one, two and three; 1, 2 and 3 are slot keys (tap swaps, hold pins); Tab and G show the ranges; H the help (wrong: %s)" % [wrong], wrong.is_empty())
 	var held_ok: bool = true
 	for pair: Array in [[KEY_W, Vector2.UP], [KEY_UP, Vector2.UP], [KEY_S, Vector2.DOWN], [KEY_DOWN, Vector2.DOWN], [KEY_A, Vector2.LEFT], [KEY_LEFT, Vector2.LEFT], [KEY_D, Vector2.RIGHT], [KEY_RIGHT, Vector2.RIGHT]]:
 		translator.handle_event(_key(pair[0] as Key))

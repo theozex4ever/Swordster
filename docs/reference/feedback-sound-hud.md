@@ -98,7 +98,7 @@ anything is audible (the output is muted) or how the latency feels on a device; 
 - **Chain counter**: from the third kill in a row `x{chain}` at font size 56 at the top right, under the Pause / Restart / Dev buttons
   (the prototype had no buttons there), going from (90, 80, 110) toward (255, 210, 110) as `combo_left / 2.6`, with a 100 px bar that
   shrinks with it. The colour for x5 with 1.3 s left is the prototype's captured (172, 145, 110).
-- **Help**: the prototype's seven lines, shown from the start for 14 s of gameplay time, fading over the last second at 86 % alpha;
+- **Help**: the prototype's seven lines plus the pin line of issue #61 ("hold 1 / 2 / 3 ...", after the swap line, which now says "tap"; see [pinning](pinning.md)), shown from the start for 14 s of gameplay time, fading over the last second at 86 % alpha;
   H hides it, or shows it until hidden. H does nothing while paused or dead. It gives way while the wave banner or a dropped sword's card is
   up (each would sit on it), and a restart brings it back.
 - **Cooldowns**: each card gains a bar for the sword's own attack recharge (`1 - cooldown_left / cooldown`) under the ultimate's; the

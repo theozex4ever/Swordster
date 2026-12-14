@@ -12,6 +12,11 @@ assert each value, and every deliberate exception. Vocabulary follows `GLOSSARY.
 puts the nearest drop within reach into a chosen **sword slot** (keys 1, 2, 3) and the sword it replaces becomes a drop;
 **Converge** (issue #16) and the **ultimate** are different commands.
 
+> **Changed by issue #61 (pinning).** In the prototype, and in this port until then, keys 1, 2 and 3 swapped on the key **press**. They are
+> now tap-or-hold: a tap (released within 0.2 s) swaps on the **release**, and a longer hold pins that slot's sword and never swaps.
+> The swap rules in this file (reach, nearest drop, recharge fraction, the returned drop, refusals) are unchanged; only *when* the key
+> commands them moved. See [pinning](pinning.md). The checks here tap the key (a press and a release) instead of pressing it.
+
 Sword type identities are unchanged: Warden is `blade`, Pike is `lance` (`SwordDefs`). Elements are `fire`, `ice`,
 `poison`; rarity is the index 0 Common, 1 Rare, 2 Mythic.
 
